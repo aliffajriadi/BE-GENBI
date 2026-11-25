@@ -10,6 +10,7 @@ import { validate } from "../../middlewares/validate.js";
 import { ok } from "../../utils/response.js";
 import { memberToken } from "../events/qr.js";
 import * as svc from "./auth.service.js";
+import { ensureTags, setTags, tagSelect, withTags } from "../users/tags.js";
 
 export const authRoutes = Router();
 
@@ -30,10 +31,11 @@ authRoutes.get("/me", auth, async (req, res) => {
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: req.user!.id },
     omit: { passwordHash: true },
+    include: { tags: tagSelect },
   });
   const m = await svc.activeMembership(user.id);
   ok(res, {
-    ...user,
+    ...withTags(user),
     role: m?.role.key,
     roleName: m?.role.name,
     position: m?.position,
@@ -53,7 +55,15 @@ authRoutes.patch("/me", auth, validate(updateMeSchema), async (req, res) => {
     const up = await prisma.upload.findUnique({ where: { key: String(req.body[field]).replace(/^\/storage\//, "") } });
     if (!up || up.ownerId !== req.user!.id || up.isPrivate) throw new AppError("VALIDATION", 400, field === "avatarUrl" ? "Foto profil tidak valid" : "Foto latar tidak valid");
   }
-  ok(res, await prisma.user.update({ where: { id: req.user!.id }, data: req.body, omit: { passwordHash: true } }));
+  const { fields, skills, ...data } = req.body;
+  const [fieldTags, skillTags] = [await ensureTags("FIELD", fields), await ensureTags("SKILL", skills)];
+  const user = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM \`User\` WHERE id = ${req.user!.id} FOR UPDATE`;
+    await setTags(tx, req.user!.id, "FIELD", fieldTags);
+    await setTags(tx, req.user!.id, "SKILL", skillTags);
+    return tx.user.update({ where: { id: req.user!.id }, data, omit: { passwordHash: true }, include: { tags: tagSelect } });
+  });
+  ok(res, withTags(user));
 });
 
 authRoutes.post("/auth/change-password", auth, validate(changePasswordSchema), async (req, res) => {

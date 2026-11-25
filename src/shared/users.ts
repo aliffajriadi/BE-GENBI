@@ -63,6 +63,11 @@ const linkedin = z
   .pipe(z.string().max(100).regex(/^([A-Za-z0-9-]{3,100})?$/, "Isi username LinkedIn (bagian setelah linkedin.com/in/)"))
   .transform((v) => v || null);
 
+const tagName = z.string().transform((v) => v.trim().replace(/\s+/g, " ")).pipe(z.string().min(1, "Nama wajib diisi").max(40, "Bidang/skill maksimal 40 karakter"));
+export const profileTagSchema = z.object({ name: tagName });
+export const mergeProfileTagSchema = z.object({ targetId: z.string().min(1) });
+export const updateProfileTagSchema = z.object({ name: tagName.optional(), official: z.boolean().optional() });
+
 export const updateMeSchema = z.object({
   name: z.string().min(2).optional(),
   phone: z.string().max(30).nullish(),
@@ -78,6 +83,8 @@ export const updateMeSchema = z.object({
   linkedin: linkedin.nullish(),
   website: z.url({ protocol: /^https?$/, message: "Website harus diawali http:// atau https://" }).max(200).nullish(),
   profilePublic: z.boolean().optional(),
+  fields: z.array(tagName).max(3, "Maksimal 3 bidang").optional(),
+  skills: z.array(tagName).max(15, "Maksimal 15 skill").optional(),
 });
 
 export const changePasswordSchema = z.object({

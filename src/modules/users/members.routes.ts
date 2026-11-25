@@ -4,19 +4,19 @@ import { auth } from "../../middlewares/auth.js";
 import { AppError } from "../../utils/app-error.js";
 import { paging } from "../../utils/paging.js";
 import { ok } from "../../utils/response.js";
+import { tagFilters, tagSelect, withTags } from "./tags.js";
 
 // Direktori & profil anggota untuk SEMUA anggota yang login.
 // Hanya data yang pantas dilihat sesama anggota; email, HP, NIM tetap lewat /users (butuh user.read).
 export const membersRoutes = Router();
 
-const safeUser = { id: true, name: true, avatarUrl: true, coverUrl: true, bio: true, instagram: true, tiktok: true, linkedin: true, website: true, campus: true, major: true, batch: true, status: true } as const;
+const safeUser = { id: true, name: true, avatarUrl: true, coverUrl: true, bio: true, instagram: true, tiktok: true, linkedin: true, website: true, campus: true, major: true, batch: true, status: true, tags: tagSelect } as const;
 
 membersRoutes.get("/members", auth, async (req, res) => {
   const { skip, take, page } = paging({ ...req.query, limit: req.query.limit ?? 48 });
   const membership: Prisma.MembershipWhereInput = { periodId: req.user!.periodId, role: { key: { not: "SYS_ADMIN" } } };
   if (req.query.divisionId) membership.divisionId = String(req.query.divisionId);
-  const where: Prisma.UserWhereInput = { deletedAt: null, status: "ACTIVE", memberships: { some: membership } };
-  if (req.query.q) where.name = { contains: String(req.query.q) };
+  const where: Prisma.UserWhereInput = { deletedAt: null, status: "ACTIVE", memberships: { some: membership }, AND: tagFilters(req.query) };
   const [rows, total] = await Promise.all([
     prisma.user.findMany({
       where, skip, take, orderBy: { name: "asc" },
@@ -24,7 +24,7 @@ membersRoutes.get("/members", auth, async (req, res) => {
     }),
     prisma.user.count({ where }),
   ]);
-  ok(res, rows.map(({ memberships: [m], ...u }) => ({ ...u, position: m?.position ?? m?.role.name ?? null, division: m?.division ?? null })), { page, total });
+  ok(res, rows.map(({ memberships: [m], ...u }) => ({ ...withTags(u), position: m?.position ?? m?.role.name ?? null, division: m?.division ?? null })), { page, total });
 });
 
 membersRoutes.get("/members/:id", auth, async (req, res) => {
@@ -55,7 +55,7 @@ membersRoutes.get("/members/:id", auth, async (req, res) => {
   const current = u.memberships.find((m) => m.periodId === periodId);
 
   ok(res, {
-    ...u,
+    ...withTags(u),
     position: current?.position ?? current?.role.name ?? null,
     division: current?.division?.name ?? null,
     stats: {
