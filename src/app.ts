@@ -38,7 +38,8 @@ app.use(cors({ origin: env.WEB_ORIGIN.trim() === "*" ? true : env.WEB_ORIGIN.spl
 app.use(express.json({ limit: "1mb" }));
 
 // Gambar artikel publik; file privat hanya lewat GET /api/v1/files/:id.
-app.use("/storage/public", express.static(publicDir, { maxAge: "7d" }));
+// Nama file acak & tidak pernah ditimpa (ganti foto = file baru), jadi aman di-cache browser/CDN selamanya.
+app.use("/storage/public", express.static(publicDir, { maxAge: "365d", immutable: true }));
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 

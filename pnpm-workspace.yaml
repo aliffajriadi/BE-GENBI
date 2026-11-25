@@ -4,3 +4,4 @@ allowBuilds:
   "@prisma/engines": true
   prisma: true
   esbuild: true
+  sharp: false # binary prebuilt dari @img/sharp-*, tidak perlu build

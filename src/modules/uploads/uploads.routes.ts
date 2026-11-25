@@ -1,7 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { prisma } from "../../lib/prisma.js";
-import { fullPath, MAX_UPLOAD, save, sniff } from "../../lib/storage.js";
+import { fullPath, MAX_UPLOAD, optimizeImage, save, sniff } from "../../lib/storage.js";
 import { auth } from "../../middlewares/auth.js";
 import { AppError } from "../../utils/app-error.js";
 import { ok } from "../../utils/response.js";
@@ -26,9 +26,11 @@ uploadsRoutes.post("/uploads", auth, (req, res, next) => {
   const isPublic = req.body?.public === "true";
   // Publik (gambar artikel, foto profil) hanya untuk gambar; dokumen selalu privat.
   if (isPublic && kind.mime === "application/pdf") throw new AppError("FORBIDDEN", 403, "Upload publik hanya untuk gambar");
-  // shortcut: metadata EXIF foto belum dibuang; tambahkan sharp().rotate() saat upload foto anggota mulai banyak.
-  const key = await save(req.file.buffer, kind.ext, isPublic);
-  const u = await prisma.upload.create({ data: { key, mime: kind.mime, size: req.file.size, isPrivate: !isPublic, ownerId: req.user!.id } });
+  const file = kind.mime.startsWith("image/")
+    ? await optimizeImage(req.file.buffer, kind.mime).catch(() => { throw new AppError("UPLOAD_INVALID", 400, "Gambar rusak atau tidak bisa dibaca"); })
+    : { buf: req.file.buffer, ext: kind.ext, mime: kind.mime };
+  const key = await save(file.buf, file.ext, isPublic);
+  const u = await prisma.upload.create({ data: { key, mime: file.mime, size: file.buf.length, isPrivate: !isPublic, ownerId: req.user!.id } });
   ok(res, { id: u.id, url: fileUrl(u), mime: u.mime, size: u.size }, undefined, 201);
 });
 

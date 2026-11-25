@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import sharp from "sharp";
 
 // Satu pintu ke penyimpanan file (PRD bagian 12). shortcut: disk lokal; ganti isi fungsi ini untuk pindah ke R2/MinIO.
 const ROOT = path.resolve(process.env.STORAGE_DIR ?? "storage");
@@ -17,6 +18,19 @@ const SIGNATURES: { mime: string; ext: string; test: (b: Buffer) => boolean }[] 
 
 export function sniff(buf: Buffer) {
   return SIGNATURES.find((s) => s.test(buf)) ?? null;
+}
+
+// Semua gambar disimpan sebagai WebP: diputar sesuai EXIF, metadata (lokasi, kamera) dibuang, sisi terpanjang maks 2400px.
+// PNG (logo, QRIS, tangkapan layar) pakai near-lossless supaya tepi tajam & QR tetap terbaca.
+export async function optimizeImage(buf: Buffer, mime: string): Promise<{ buf: Buffer; ext: string; mime: string }> {
+  const out = await sharp(buf)
+    .rotate()
+    .resize({ width: 2400, height: 2400, fit: "inside", withoutEnlargement: true })
+    .webp(mime === "image/png" ? { nearLossless: true, quality: 80, effort: 5 } : { quality: 80, effort: 5 })
+    .toBuffer();
+  // WebP asal yang sudah lebih kecil dipakai apa adanya (metadata-nya tetap ikut; jarang dari kamera).
+  if (mime === "image/webp" && out.length >= buf.length) return { buf, ext: "webp", mime };
+  return { buf: out, ext: "webp", mime: "image/webp" };
 }
 
 export async function save(buf: Buffer, ext: string, isPublic: boolean) {
