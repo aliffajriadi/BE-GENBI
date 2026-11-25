@@ -17,3 +17,12 @@ it("username medsos dinormalisasi & divalidasi", () => {
   assert.equal(p({ website: "javascript:alert(1)" }).success, false);
   assert.equal(p({ website: "https://genbi.id" }).success, true);
 });
+
+it("bidang & skill: spasi dirapikan, batas jumlah & panjang ditegakkan", () => {
+  const p = (x: object) => updateMeSchema.safeParse(x);
+  assert.deepEqual(p({ skills: ["  Public   Speaking "] }).data?.skills, ["Public Speaking"]);
+  assert.equal(p({ skills: ["   "] }).success, false);
+  assert.equal(p({ skills: ["x".repeat(41)] }).success, false);
+  assert.equal(p({ fields: ["a", "b", "c", "d"] }).success, false);
+  assert.equal(p({ skills: Array.from({ length: 16 }, (_, i) => `s${i}`) }).success, false);
+});

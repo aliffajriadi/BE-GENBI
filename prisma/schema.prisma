@@ -75,6 +75,7 @@ model User {
   slotLists          SlotList[]
   slotEntries        SlotEntry[]
   signatures         Signature[]
+  tags               ProfileTag[]       @relation("UserTags")
 }
 
 model Role {
@@ -965,4 +966,21 @@ model Signature {
   updatedAt   DateTime  @updatedAt
 
   @@index([signerId, createdAt])
+}
+
+enum TagKind {
+  FIELD // bidang
+  SKILL
+}
+
+// Bidang & skill di profil anggota. Nama unik per jenis (collation DB tidak membedakan huruf besar/kecil).
+model ProfileTag {
+  id        String   @id @default(cuid())
+  kind      TagKind
+  name      String   @db.VarChar(40)
+  official  Boolean  @default(false) // kategori bidang buatan pengurus inti; false = diketik anggota
+  users     User[]   @relation("UserTags")
+  createdAt DateTime @default(now())
+
+  @@unique([kind, name])
 }

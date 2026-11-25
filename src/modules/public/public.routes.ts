@@ -6,6 +6,7 @@ import { appVersionSchema, contactsSchema, loginPageSchema, siteSchema, type App
 import { AppError } from "../../utils/app-error.js";
 import { ok } from "../../utils/response.js";
 import { audit } from "../audit/audit.service.js";
+import { tagFilters, tagSelect, withTags } from "../users/tags.js";
 import { getIndicators } from "./bi-indicators.js";
 
 // Data untuk landing page publik (tanpa login). Hanya data yang aman dipublikasikan.
@@ -133,18 +134,24 @@ publicRoutes.put("/app-version", auth, requirePermission("settings.manage"), val
 
 // ───── Halaman Anggota publik ─────
 // Hanya data yang dipilih anggota untuk ditampilkan (foto, bio, medsos) + jabatan. Tanpa kontak, NIM, kampus, poin, atau absensi.
-const publicProfile = { id: true, name: true, avatarUrl: true } as const;
+const publicProfile = { id: true, name: true, avatarUrl: true, tags: tagSelect } as const;
 const visible = { deletedAt: null, status: "ACTIVE", profilePublic: true } as const;
 
 publicRoutes.get("/public/members", async (req, res) => {
   const period = await prisma.period.findFirst({ where: { isActive: true } });
   if (!period) return ok(res, []);
   const rows = await prisma.membership.findMany({
-    where: { periodId: period.id, role: { key: { not: "SYS_ADMIN" } }, user: { ...visible, ...(req.query.q ? { name: { contains: String(req.query.q) } } : {}) } },
+    where: { periodId: period.id, role: { key: { not: "SYS_ADMIN" } }, user: { ...visible, AND: tagFilters(req.query) } },
     select: { position: true, role: { select: { key: true, name: true } }, division: { select: { id: true, name: true } }, user: { select: publicProfile } },
     orderBy: { user: { name: "asc" } },
   });
-  ok(res, rows.map((m) => ({ ...m.user, role: m.role.key, position: m.position ?? m.role.name, division: m.division })));
+  ok(res, rows.map((m) => ({ ...withTags(m.user), role: m.role.key, position: m.position ?? m.role.name, division: m.division })));
+});
+
+// Pilihan filter: hanya bidang & skill yang dipakai profil publik di periode berjalan.
+publicRoutes.get("/public/profile-tags", async (_req, res) => {
+  const inPeriod = { some: { period: { isActive: true }, role: { key: { not: "SYS_ADMIN" } } } };
+  ok(res, await prisma.profileTag.findMany({ where: { users: { some: { ...visible, memberships: inPeriod } } }, orderBy: { name: "asc" }, select: { kind: true, name: true } }));
 });
 
 publicRoutes.get("/public/members/:id", async (req, res) => {
@@ -160,5 +167,5 @@ publicRoutes.get("/public/members/:id", async (req, res) => {
     },
   });
   if (!u || u.memberships.some((m) => m.role.key === "SYS_ADMIN" && m.period.isActive)) throw new AppError("NOT_FOUND", 404, "Profil tidak ditemukan");
-  ok(res, u);
+  ok(res, withTags(u));
 });
