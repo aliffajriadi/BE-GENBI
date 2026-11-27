@@ -20,6 +20,14 @@ export function sniff(buf: Buffer) {
   return SIGNATURES.find((s) => s.test(buf)) ?? null;
 }
 
+// Video note izin: sudah dikompres di perangkat (web MediaRecorder bitrate rendah, mobile video_compress).
+export const MAX_VIDEO = 15 * 1024 * 1024;
+export function sniffVideo(b: Buffer) {
+  if (b.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return { mime: "video/webm", ext: "webm" };
+  if (b.subarray(4, 8).toString() !== "ftyp") return null;
+  return b.subarray(8, 12).toString() === "qt  " ? { mime: "video/quicktime", ext: "mov" } : { mime: "video/mp4", ext: "mp4" };
+}
+
 // Semua gambar disimpan sebagai WebP: diputar sesuai EXIF, metadata (lokasi, kamera) dibuang, sisi terpanjang maks 2400px.
 // PNG (logo, QRIS, tangkapan layar) pakai near-lossless supaya tepi tajam & QR tetap terbaca.
 export async function optimizeImage(buf: Buffer, mime: string): Promise<{ buf: Buffer; ext: string; mime: string }> {

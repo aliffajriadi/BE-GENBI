@@ -53,7 +53,12 @@ assert.equal((await call(A1, "PUT", `/events/${kman.id}/participants`, { partici
 await ok(call(K, "DELETE", `/events/${kman.id}`)); // bersihkan supaya tidak memengaruhi rekap/poin di bawah
 step("kadiv buat rapat peserta pilihan, hanya anggota divisinya");
 
-await ok(call(A2, "POST", `/events/${ev.id}/leave-requests`, { kind: "SAKIT", reason: "Demam tinggi" }));
+const vfd = new FormData();
+vfd.append("file", new Blob([Buffer.from("00000018667479706d703432000000006d703432", "hex")]), "note.mp4");
+const vid = (await (await fetch(B + "/uploads/video", { method: "POST", headers: { Authorization: `Bearer ${A2}` }, body: vfd })).json()).data;
+assert.equal((await call(A2, "POST", `/events/${ev.id}/leave-requests`, { kind: "SAKIT", reason: "Demam tinggi" })).status, 400); // tanpa video
+assert.equal((await call(A1, "POST", `/events/${ev.id}/leave-requests`, { kind: "IZIN", reason: "Pinjam video", videoUrl: vid.url })).status, 400); // video orang lain
+await ok(call(A2, "POST", `/events/${ev.id}/leave-requests`, { kind: "SAKIT", reason: "Demam tinggi", videoUrl: vid.url }));
 const leaves = await ok(call(S, "GET", `/events/${ev.id}/leave-requests`));
 await ok(call(S, "PATCH", `/leave-requests/${leaves[0].id}`, { status: "APPROVED" }));
 step("izin diajukan & disetujui");

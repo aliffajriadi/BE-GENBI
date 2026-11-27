@@ -381,6 +381,7 @@ model LeaveRequest {
   userId        String
   kind          LeaveKind   @default(IZIN)
   reason        String      @db.Text
+  videoUrl      String?
   attachmentUrl String?
   status        LeaveStatus @default(PENDING)
   decidedById   String?

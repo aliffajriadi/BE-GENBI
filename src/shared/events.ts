@@ -48,7 +48,8 @@ export const manualAttendanceSchema = z.object({
 export const leaveRequestSchema = z.object({
   kind: z.enum(["IZIN", "SAKIT"]).default("IZIN"),
   reason: z.string().min(3),
-  attachmentUrl: z.string().optional(),
+  videoUrl: z.string().regex(/^\/files\/[\w-]+$/, "Video note wajib dilampirkan"),
+  attachmentUrl: z.string().regex(/^\/files\/[\w-]+$/).optional(),
 });
 
 export const decideLeaveSchema = z.object({ status: z.enum(["APPROVED", "REJECTED"]) });

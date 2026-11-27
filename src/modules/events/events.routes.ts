@@ -249,6 +249,10 @@ eventsRoutes.post("/events/:id/leave-requests", auth, validate(leaveRequestSchem
   const e = await prisma.event.findFirst({ where: { id: param(req.params.id), deletedAt: null } });
   if (!e) throw new AppError("NOT_FOUND", 404, "Kegiatan tidak ditemukan");
   if (e.attendanceStatus === "DONE") throw new AppError("INVALID_STATE", 409, "Absensi kegiatan sudah ditutup");
+  // Lampiran harus file milik pengaju sendiri, dengan jenis yang benar.
+  const mine = (url: string) => prisma.upload.findFirst({ where: { id: url.slice("/files/".length), ownerId: req.user!.id } });
+  if (!(await mine(req.body.videoUrl))?.mime.startsWith("video/")) throw new AppError("VALIDATION", 400, "Video note tidak valid");
+  if (req.body.attachmentUrl && (await mine(req.body.attachmentUrl))?.mime !== "application/pdf") throw new AppError("VALIDATION", 400, "Lampiran surat harus PDF");
   const lr = await prisma.leaveRequest.create({ data: { ...req.body, eventId: e.id, userId: req.user!.id }, include: { user: { select: { name: true } } } });
   await notify([e.createdById], { type: "LEAVE_NEW", title: `Pengajuan ${lr.kind.toLowerCase()} dari ${lr.user.name}`, body: `${e.title}: ${lr.reason}`, link: `/dashboard/events/${e.id}` });
   ok(res, lr, undefined, 201);
