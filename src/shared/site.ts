@@ -56,6 +56,13 @@ export const downloadGuideSchema = z.object({
 });
 export type DownloadGuide = z.infer<typeof downloadGuideSchema>;
 
+// Menu yang bisa ditandai maintenance oleh System Administrator. Key = segmen URL web /dashboard/<key>; mobile memakai key yang sama.
+export const MAINTENANCE_MENUS = ["scan", "events", "recap", "points", "point-rules", "chat", "finance", "articles", "admin", "signatures", "links", "forms", "slots", "members", "planning", "division"] as const;
+export const maintenanceSchema = z.object({
+  menus: z.array(z.object({ key: z.enum(MAINTENANCE_MENUS), message: z.string().trim().max(300) })).max(MAINTENANCE_MENUS.length),
+});
+export type Maintenance = z.infer<typeof maintenanceSchema>;
+
 /** -1 / 0 / 1 untuk versi "x.y.z". */
 export function compareVersion(a: string, b: string) {
   const x = a.split(".").map(Number), y = b.split(".").map(Number);

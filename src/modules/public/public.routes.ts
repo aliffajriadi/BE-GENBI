@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../../lib/prisma.js";
 import { auth, requirePermission } from "../../middlewares/auth.js";
 import { validate } from "../../middlewares/validate.js";
-import { appVersionSchema, contactsSchema, loginPageSchema, siteSchema, type AppVersion, type Contacts, type LoginPage, type SiteContent } from "../../shared/index.js";
+import { appVersionSchema, contactsSchema, loginPageSchema, maintenanceSchema, siteSchema, type AppVersion, type Contacts, type LoginPage, type Maintenance, type SiteContent } from "../../shared/index.js";
 import { AppError } from "../../utils/app-error.js";
 import { ok } from "../../utils/response.js";
 import { audit } from "../audit/audit.service.js";
@@ -129,6 +129,23 @@ publicRoutes.put("/app-version", auth, requirePermission("settings.manage"), val
   const before = await prisma.page.findUnique({ where: { slug: APP_SLUG } });
   await prisma.page.upsert({ where: { slug: APP_SLUG }, update: { contentJson: body }, create: { slug: APP_SLUG, title: "Versi aplikasi", contentJson: body } });
   await audit(req, "app_version.update", "Page", APP_SLUG, before?.contentJson ?? null, body);
+  ok(res, body);
+});
+
+// ───── Menu maintenance ─────
+// Publik (seperti app-version) supaya web & mobile bisa cek tanpa beban; isinya hanya daftar menu + pesan.
+const MAINT_SLUG = "maintenance";
+
+publicRoutes.get("/public/maintenance", async (_req, res) => {
+  const page = await prisma.page.findUnique({ where: { slug: MAINT_SLUG } });
+  ok(res, (page?.contentJson as Maintenance | null) ?? { menus: [] });
+});
+
+publicRoutes.put("/maintenance", auth, requirePermission("settings.manage"), validate(maintenanceSchema), async (req, res) => {
+  const body = req.body as Maintenance;
+  const before = await prisma.page.findUnique({ where: { slug: MAINT_SLUG } });
+  await prisma.page.upsert({ where: { slug: MAINT_SLUG }, update: { contentJson: body }, create: { slug: MAINT_SLUG, title: "Maintenance menu", contentJson: body } });
+  await audit(req, "maintenance.update", "Page", MAINT_SLUG, before?.contentJson ?? null, body);
   ok(res, body);
 });
 
