@@ -8,7 +8,7 @@ import { AppError } from "../../utils/app-error.js";
 import { ok } from "../../utils/response.js";
 import { audit } from "../audit/audit.service.js";
 
-// Semua anggota bisa membuat template (draft); yang punya article.publish menampilkannya ke publik.
+// Semua anggota bisa membuat template dan langsung tampil di publik. Pembuat atau pengurus (article.publish) bisa menyembunyikan/menghapus.
 export const photoboothRoutes = Router();
 
 const isManager = (u: AuthUser) => u.permissions.has("article.publish");
@@ -34,33 +34,31 @@ photoboothRoutes.get("/photobooth", auth, async (req, res) => {
     include: author,
     orderBy: { updatedAt: "desc" },
   });
-  ok(res, { canPublish: isManager(u), rows: rows.map((t) => ({ ...t, canEdit: canEdit(u, t) })) });
+  ok(res, { rows: rows.map((t) => ({ ...t, canEdit: canEdit(u, t) })) });
 });
 
 photoboothRoutes.get("/photobooth/:id", auth, async (req, res) => {
   const t = await prisma.photoboothTemplate.findUnique({ where: { id: String(req.params.id) }, include: author });
   if (!t || (!t.published && !canEdit(req.user!, t))) throw new AppError("NOT_FOUND", 404, "Template tidak ditemukan");
-  ok(res, { ...t, canEdit: canEdit(req.user!, t), canPublish: isManager(req.user!) });
+  ok(res, { ...t, canEdit: canEdit(req.user!, t) });
 });
 
 photoboothRoutes.post("/photobooth", auth, validate(photoboothTemplateSchema), async (req, res) => {
-  const t = await prisma.photoboothTemplate.create({ data: { ...req.body, createdById: req.user!.id } });
+  const t = await prisma.photoboothTemplate.create({ data: { ...req.body, published: true, createdById: req.user!.id } });
   await audit(req, "photobooth.create", "PhotoboothTemplate", t.id, null, { name: t.name });
   ok(res, t, undefined, 201);
 });
 
 photoboothRoutes.put("/photobooth/:id", auth, validate(photoboothTemplateSchema), async (req, res) => {
   const before = await editable(req.user!, String(req.params.id));
-  // Perubahan oleh non-pengurus menurunkan template ke draft supaya isi publik selalu sudah direview.
-  const published = before.published && isManager(req.user!);
-  const t = await prisma.photoboothTemplate.update({ where: { id: before.id }, data: { ...req.body, published } });
-  await audit(req, "photobooth.update", "PhotoboothTemplate", t.id, { name: before.name, published: before.published }, { name: t.name, published });
+  const t = await prisma.photoboothTemplate.update({ where: { id: before.id }, data: req.body });
+  await audit(req, "photobooth.update", "PhotoboothTemplate", t.id, { name: before.name }, { name: t.name });
   ok(res, t);
 });
 
 photoboothRoutes.post("/photobooth/:id/publish", auth, validate(z.object({ published: z.boolean() })), async (req, res) => {
-  if (!isManager(req.user!)) throw new AppError("FORBIDDEN", 403, "Hanya pengurus yang bisa menampilkan template");
-  const t = await prisma.photoboothTemplate.update({ where: { id: String(req.params.id) }, data: { published: req.body.published } });
+  const before = await editable(req.user!, String(req.params.id));
+  const t = await prisma.photoboothTemplate.update({ where: { id: before.id }, data: { published: req.body.published } });
   await audit(req, req.body.published ? "photobooth.publish" : "photobooth.unpublish", "PhotoboothTemplate", t.id);
   ok(res, t);
 });
