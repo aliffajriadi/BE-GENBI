@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../../lib/prisma.js";
 import { auth, requirePermission } from "../../middlewares/auth.js";
 import { validate } from "../../middlewares/validate.js";
-import { appVersionSchema, contactsSchema, loginPageSchema, maintenanceSchema, siteSchema, type AppVersion, type Contacts, type LoginPage, type Maintenance, type SiteContent } from "../../shared/index.js";
+import { appVersionSchema, contactsSchema, loginPageSchema, maintenanceSchema, photoboothPageSchema, siteSchema, type AppVersion, type Contacts, type LoginPage, type Maintenance, type PhotoboothPage, type SiteContent } from "../../shared/index.js";
 import { AppError } from "../../utils/app-error.js";
 import { ok } from "../../utils/response.js";
 import { audit } from "../audit/audit.service.js";
@@ -94,6 +94,23 @@ publicRoutes.put("/login-page", auth, requirePermission("settings.manage"), vali
   const before = await prisma.page.findUnique({ where: { slug: LOGIN_SLUG } });
   await prisma.page.upsert({ where: { slug: LOGIN_SLUG }, update: { contentJson: body }, create: { slug: LOGIN_SLUG, title: "Halaman login", contentJson: body } });
   await audit(req, "login_page.update", "Page", LOGIN_SLUG, before?.contentJson ?? null, body);
+  ok(res, body);
+});
+
+// ───── Gambar halaman depan photobooth ─────
+const BOOTH_SLUG = "photobooth-page";
+
+publicRoutes.get("/public/photobooth-page", async (_req, res) => {
+  const page = await prisma.page.findUnique({ where: { slug: BOOTH_SLUG } });
+  ok(res, { image: null, alt: "", ...((page?.contentJson as Partial<PhotoboothPage> | null) ?? {}) });
+});
+
+publicRoutes.put("/photobooth-page", auth, requirePermission("settings.manage"), validate(photoboothPageSchema), async (req, res) => {
+  const body = req.body as PhotoboothPage;
+  await assertPublicImage(body.image);
+  const before = await prisma.page.findUnique({ where: { slug: BOOTH_SLUG } });
+  await prisma.page.upsert({ where: { slug: BOOTH_SLUG }, update: { contentJson: body }, create: { slug: BOOTH_SLUG, title: "Halaman photobooth", contentJson: body } });
+  await audit(req, "photobooth_page.update", "Page", BOOTH_SLUG, before?.contentJson ?? null, body);
   ok(res, body);
 });
 

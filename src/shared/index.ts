@@ -12,3 +12,4 @@ export * from "./links.js";
 export * from "./forms.js";
 export * from "./slots.js";
 export * from "./signatures.js";
+export * from "./photobooth.js";

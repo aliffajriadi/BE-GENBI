@@ -40,42 +40,43 @@ model User {
   updatedAt     DateTime   @updatedAt
   deletedAt     DateTime?
 
-  memberships        Membership[]
-  refreshTokens      RefreshToken[]
-  articles           Article[]          @relation("ArticleAuthor")
-  articleRevisions   ArticleRevision[]
-  articleReviews     ArticleReview[]
-  eventsCreated      Event[]            @relation("EventCreator")
-  participations     EventParticipant[]
-  attendances        Attendance[]
-  leaveRequests      LeaveRequest[]     @relation("LeaveRequester")
-  leaveDecisions     LeaveRequest[]     @relation("LeaveDecider")
-  pointRulesEdited   PointRule[]
-  pointLedger        PointLedger[]      @relation("LedgerUser")
-  pointsGiven        PointLedger[]      @relation("LedgerCreator")
-  bills              DuesBill[]
-  duesPlanMembers    DuesPlanMember[]
-  payments           Payment[]          @relation("PaymentUser")
-  paymentsVerified   Payment[]          @relation("PaymentVerifier")
-  dispositions       Disposition[]
-  actionItems        ActionItem[]
-  channelMembers     ChannelMember[]
-  messages           Message[]
-  notifications      Notification[]
-  auditLogs          AuditLog[]
-  uploads            Upload[]
-  divisionGrants     DivisionGrant[]    @relation("GrantUser")
-  boardCardsAssigned BoardCard[]        @relation("CardAssignees")
-  boardCardsCreated  BoardCard[]        @relation("CardCreator")
-  boardComments      BoardComment[]
-  boardNotes         BoardNote[]
-  shortLinks         ShortLink[]
-  forms              Form[]
-  formResponses      FormResponse[]
-  slotLists          SlotList[]
-  slotEntries        SlotEntry[]
-  signatures         Signature[]
-  tags               ProfileTag[]       @relation("UserTags")
+  memberships         Membership[]
+  refreshTokens       RefreshToken[]
+  articles            Article[]            @relation("ArticleAuthor")
+  articleRevisions    ArticleRevision[]
+  articleReviews      ArticleReview[]
+  eventsCreated       Event[]              @relation("EventCreator")
+  participations      EventParticipant[]
+  attendances         Attendance[]
+  leaveRequests       LeaveRequest[]       @relation("LeaveRequester")
+  leaveDecisions      LeaveRequest[]       @relation("LeaveDecider")
+  pointRulesEdited    PointRule[]
+  pointLedger         PointLedger[]        @relation("LedgerUser")
+  pointsGiven         PointLedger[]        @relation("LedgerCreator")
+  bills               DuesBill[]
+  duesPlanMembers     DuesPlanMember[]
+  payments            Payment[]            @relation("PaymentUser")
+  paymentsVerified    Payment[]            @relation("PaymentVerifier")
+  dispositions        Disposition[]
+  actionItems         ActionItem[]
+  channelMembers      ChannelMember[]
+  messages            Message[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  uploads             Upload[]
+  divisionGrants      DivisionGrant[]      @relation("GrantUser")
+  boardCardsAssigned  BoardCard[]          @relation("CardAssignees")
+  boardCardsCreated   BoardCard[]          @relation("CardCreator")
+  boardComments       BoardComment[]
+  boardNotes          BoardNote[]
+  shortLinks          ShortLink[]
+  forms               Form[]
+  photoboothTemplates PhotoboothTemplate[]
+  formResponses       FormResponse[]
+  slotLists           SlotList[]
+  slotEntries         SlotEntry[]
+  signatures          Signature[]
+  tags                ProfileTag[]         @relation("UserTags")
 }
 
 model Role {
@@ -984,4 +985,19 @@ model ProfileTag {
   createdAt DateTime @default(now())
 
   @@unique([kind, name])
+}
+
+// Template photobooth halaman publik. Dibuat anggota, tampil setelah dipublish pengurus (article.publish).
+// Foto pengunjung tidak pernah dikirim ke server: digabung & diunduh di browser.
+model PhotoboothTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  design      Json // { width, height, background, elements: [{ id, type: photo|text|image, x, y, w, h, rotation, ... }] }
+  published   Boolean  @default(false)
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([published])
 }
