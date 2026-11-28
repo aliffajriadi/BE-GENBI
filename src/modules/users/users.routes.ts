@@ -60,7 +60,7 @@ usersRoutes.post("/users", auth, requirePermission("user.manage"), validate(crea
   const role = await prisma.role.findUniqueOrThrow({ where: { key: roleKey } });
   const user = await prisma.$transaction(async (tx) => {
     const created = await tx.user.create({
-      data: { ...data, email: data.email.toLowerCase(), passwordHash: await bcrypt.hash(password, 10) },
+      data: { ...data, email: data.email?.toLowerCase() || null, passwordHash: await bcrypt.hash(password, 10) },
       omit: publicUser,
     });
     await tx.membership.create({ data: { userId: created.id, periodId: req.user!.periodId, roleId: role.id, divisionId: divisionId ?? null, position } });
@@ -98,14 +98,16 @@ usersRoutes.get("/users/:id", auth, async (req, res) => {
 
 usersRoutes.patch("/users/:id", auth, requirePermission("user.manage"), validate(updateUserSchema), async (req, res) => {
   const id = String(req.params.id);
-  const { roleKey, divisionId, position, resetDevice, ...data } = req.body as z.infer<typeof updateUserSchema>;
+  const { roleKey, divisionId, position, resetDevice, password, ...data } = req.body as z.infer<typeof updateUserSchema>;
   if (roleKey === "SYS_ADMIN" && req.user!.role !== "SYS_ADMIN") throw new AppError("FORBIDDEN", 403, "Hanya admin yang bisa memberi role admin");
-  const before = await prisma.user.findUniqueOrThrow({ where: { id }, omit: publicUser, include: { memberships: { where: { periodId: req.user!.periodId } } } });
+  const before = await prisma.user.findUniqueOrThrow({ where: { id }, omit: publicUser, include: { memberships: { where: { periodId: req.user!.periodId }, include: { role: { select: { key: true } } } } } });
+  // Cegah ambil alih akun admin lewat reset password.
+  if (password && before.memberships.some((m) => m.role.key === "SYS_ADMIN") && req.user!.role !== "SYS_ADMIN") throw new AppError("FORBIDDEN", 403, "Hanya admin yang bisa mengganti password admin");
 
   const user = await prisma.$transaction(async (tx) => {
     const updated = await tx.user.update({
       where: { id },
-      data: { ...data, ...(data.email ? { email: data.email.toLowerCase() } : {}), ...(resetDevice ? { deviceId: null } : {}) },
+      data: { ...data, ...(data.email !== undefined ? { email: data.email?.toLowerCase() || null } : {}), ...(resetDevice ? { deviceId: null } : {}), ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}) },
       omit: publicUser,
     });
     if (roleKey || divisionId !== undefined || position !== undefined) {
@@ -119,9 +121,9 @@ usersRoutes.patch("/users/:id", auth, requirePermission("user.manage"), validate
         throw new AppError("VALIDATION", 400, "Anggota belum punya jabatan periode ini; isi roleKey");
       }
     }
-    // Perubahan role/status: cabut sesi supaya token lama tidak dipakai.
-    if (roleKey || data.status) await tx.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
-    await audit(req, roleKey ? "user.role_change" : resetDevice ? "user.reset_device" : "user.update", "User", id, before, { ...updated, roleKey, divisionId, position }, tx);
+    // Perubahan role/status/password: cabut sesi supaya token lama tidak dipakai.
+    if (roleKey || data.status || password) await tx.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await audit(req, roleKey ? "user.role_change" : password ? "user.password_reset" : resetDevice ? "user.reset_device" : "user.update", "User", id, before, { ...updated, roleKey, divisionId, position }, tx);
     return updated;
   });
   ok(res, user);

@@ -7,7 +7,9 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return res.status(err.status).json({ success: false, error: { code: err.code, message: err.message, details: err.details } });
   }
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-    return res.status(409).json({ success: false, error: { code: "CONFLICT", message: "Data sudah ada" } });
+    const target = String(err.meta?.target ?? "");
+    const message = target.includes("nim") ? "NIM sudah terdaftar" : target.includes("email") ? "Email sudah terdaftar" : "Data sudah ada";
+    return res.status(409).json({ success: false, error: { code: "CONFLICT", message } });
   }
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
     return res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Data tidak ditemukan" } });

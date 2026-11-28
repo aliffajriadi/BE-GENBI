@@ -15,7 +15,7 @@ import { ensureTags, setTags, tagSelect, withTags } from "../users/tags.js";
 export const authRoutes = Router();
 
 authRoutes.post("/auth/login", loginLimiter, validate(loginSchema), async (req, res) => {
-  ok(res, await svc.login(req.body.email, req.body.password, req.body.device));
+  ok(res, await svc.login(req.body.login, req.body.password, req.body.device));
 });
 
 authRoutes.post("/auth/refresh", validate(refreshSchema), async (req, res) => {

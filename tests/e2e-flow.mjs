@@ -14,7 +14,7 @@ const sfx = Date.now().toString(36);
 const admin = await login("admin@genbi.local", "admin12345");
 const media = await ok(call(admin, "POST", "/divisions", { name: "Media " + sfx, slug: "media-" + sfx }));
 const riset = await ok(call(admin, "POST", "/divisions", { name: "Riset " + sfx, slug: "riset-" + sfx }));
-const mk = (n, roleKey, divisionId) => ok(call(admin, "POST", "/users", { email: `${n.toLowerCase().replace(/ /g, "")}-${sfx}@t.id`, name: n, password: "password123", roleKey, divisionId }));
+const mk = (n, roleKey, divisionId) => ok(call(admin, "POST", "/users", { email: `${n.toLowerCase().replace(/ /g, "")}-${sfx}@t.id`, nim: `${n.toLowerCase().replace(/ /g, "")}-${sfx}`, name: n, password: "password123", roleKey, divisionId }));
 const sek = await mk("Sekretaris", "SEKRETARIS");
 const kadiv = await mk("Kadiv Media", "KADIV", media.id);
 const a1 = await mk("Ani", "ANGGOTA", media.id);
@@ -136,6 +136,7 @@ const dash = await ok(call(A1, "GET", "/dashboard")); assert.ok(dash.points.rank
 
 // refresh rotation & reuse detection
 const lr = await ok(call(null, "POST", "/auth/login", { email: `ani-${sfx}@t.id`, password: "password123" }));
+assert.ok((await ok(call(null, "POST", "/auth/login", { login: `ani-${sfx}`, password: "password123" }))).accessToken); // login pakai NIM
 const r1 = await ok(call(null, "POST", "/auth/refresh", { refreshToken: lr.refreshToken }));
 assert.equal((await call(null, "POST", "/auth/refresh", { refreshToken: lr.refreshToken })).status, 401);
 assert.equal((await call(null, "POST", "/auth/refresh", { refreshToken: r1.refreshToken })).status, 401);

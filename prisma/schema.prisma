@@ -18,10 +18,10 @@ enum UserStatus {
 
 model User {
   id            String     @id @default(cuid())
-  email         String     @unique
+  email         String?    @unique // opsional; login bisa pakai email atau NIM
   passwordHash  String
   name          String
-  nim           String?
+  nim           String?    @unique // wajib untuk anggota (dicek di aplikasi); kosong hanya untuk akun lama/admin
   phone         String?
   campus        String?
   major         String?

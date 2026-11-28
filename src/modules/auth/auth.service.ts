@@ -29,10 +29,11 @@ export async function issueTokens(userId: string, device?: string) {
   return { accessToken, refreshToken };
 }
 
-export async function login(email: string, password: string, device?: string) {
-  const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+// `login` berisi email (ada "@") atau NIM.
+export async function login(login: string, password: string, device?: string) {
+  const user = await prisma.user.findUnique({ where: login.includes("@") ? { email: login.toLowerCase() } : { nim: login } });
   const valid = user && !user.deletedAt && (await bcrypt.compare(password, user.passwordHash));
-  if (!valid) throw new AppError("INVALID_CREDENTIALS", 401, "Email atau password salah");
+  if (!valid) throw new AppError("INVALID_CREDENTIALS", 401, "NIM/email atau password salah");
   if (user.status !== "ACTIVE") throw new AppError("INACTIVE", 403, "Akun tidak aktif");
   return issueTokens(user.id, device);
 }

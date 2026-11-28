@@ -1,11 +1,11 @@
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 
-// 5 percobaan login/menit per IP + email (PRD bagian 15).
+// 5 percobaan login/menit per IP + NIM/email (PRD bagian 15).
 export const loginLimiter = rateLimit({
   windowMs: 60_000,
   limit: 5,
   // ipKeyGenerator mengelompokkan IPv6 per subnet supaya batas tidak bisa diakali dengan ganti alamat.
-  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? "")}:${String(req.body?.email ?? "").toLowerCase()}`,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? "")}:${String(req.body?.login ?? req.body?.email ?? "").trim().toLowerCase()}`,
   handler: (_req, res) =>
     res.status(429).json({ success: false, error: { code: "RATE_LIMITED", message: "Terlalu banyak percobaan, coba lagi 1 menit" } }),
 });

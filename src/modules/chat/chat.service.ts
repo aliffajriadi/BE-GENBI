@@ -6,6 +6,7 @@ import { GLOBAL_ROLES } from "../../shared/index.js";
 // Socket.IO server, di-set dari server.ts. Route REST memakai ini untuk menyiarkan pesan & perubahan channel.
 let io: Server | null = null;
 export const setIo = (s: Server) => { io = s; };
+export const onlineSockets = () => io?.engine.clientsCount ?? 0;
 export const room = (channelId: string) => `ch:${channelId}`;
 export const broadcast = (channelId: string, event: string, payload: unknown) => io?.to(room(channelId)).emit(event, payload);
 export const emitToRoom = (name: string, event: string, payload: unknown) => io?.to(name).emit(event, payload);

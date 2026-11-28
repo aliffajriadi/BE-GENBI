@@ -3,19 +3,23 @@ import { ROLES } from "./rbac.js";
 
 // ───────────── Schema request ─────────────
 
-export const loginSchema = z.object({
-  email: z.email(),
-  password: z.string().min(1),
-  device: z.string().max(200).optional(),
-});
+// `login` = email atau NIM. Field lama `email` tetap diterima supaya aplikasi mobile versi lama tidak rusak.
+export const loginSchema = z.preprocess(
+  (v) => (v && typeof v === "object" && !("login" in v) && "email" in v ? { ...v, login: (v as { email: unknown }).email } : v),
+  z.object({
+    login: z.string().trim().min(1, "Isi NIM atau email").max(200),
+    password: z.string().min(1),
+    device: z.string().max(200).optional(),
+  }),
+);
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(10) });
 
 export const createUserSchema = z.object({
-  email: z.email(),
+  email: z.email().nullish(), // opsional; NIM yang wajib
   name: z.string().min(2),
   password: z.string().min(8),
-  nim: z.string().max(100).nullish(),
+  nim: z.string().trim().min(1, "NIM wajib diisi").max(100),
   phone: z.string().max(100).nullish(),
   campus: z.string().max(100).nullish(),
   major: z.string().max(100).nullish(),
@@ -28,6 +32,7 @@ export const createUserSchema = z.object({
 export const updateUserSchema = createUserSchema.omit({ password: true }).partial().extend({
   status: z.enum(["ACTIVE", "INACTIVE", "ALUMNI"]).optional(),
   resetDevice: z.boolean().optional(),
+  password: z.string().min(8, "Password baru minimal 8 karakter").optional(), // reset oleh pengelola anggota
 });
 
 export const createDivisionSchema = z.object({

@@ -27,12 +27,17 @@ import { linksRoutes } from "./modules/links/links.routes.js";
 import { signaturesRoutes } from "./modules/signatures/signatures.routes.js";
 import { formsRoutes } from "./modules/forms/forms.routes.js";
 import { slotsRoutes } from "./modules/slots/slots.routes.js";
+import { systemRoutes } from "./modules/system/system.routes.js";
+import { trackRequests } from "./modules/system/stats.js";
+import { blockIps } from "./modules/system/blocklist.js";
 import { publicDir } from "./lib/storage.js";
 
 export const app = express();
 
 // Percaya proxy lokal/LAN (proxy Next, tunnel, Nginx Proxy Manager) supaya rate limit memakai IP asli pengguna.
 app.set("trust proxy", "loopback, uniquelocal");
+app.use(trackRequests);
+app.use(blockIps);
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 // WEB_ORIGIN: daftar origin dipisah koma, atau "*" untuk semua origin (aman karena login pakai header Bearer, bukan cookie).
 app.use(cors({ origin: env.WEB_ORIGIN.trim() === "*" ? true : env.WEB_ORIGIN.split(",").map((o) => o.trim()) }));
@@ -45,7 +50,7 @@ app.use("/storage/public", express.static(publicDir, { maxAge: "365d", immutable
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
 const v1 = express.Router();
-v1.use(publicRoutes, authRoutes, userImportRoutes, usersRoutes, membersRoutes, tagsRoutes, divisionAccessRoutes, eventsRoutes, pointsRoutes, dashboardRoutes, auditRoutes, uploadsRoutes, notificationsRoutes, financeRoutes, articlesRoutes, administrationRoutes, chatRoutes, planningRoutes, downloadsRoutes, instagramRoutes, linksRoutes, formsRoutes, slotsRoutes, signaturesRoutes);
+v1.use(publicRoutes, authRoutes, userImportRoutes, usersRoutes, membersRoutes, tagsRoutes, divisionAccessRoutes, eventsRoutes, pointsRoutes, dashboardRoutes, auditRoutes, uploadsRoutes, notificationsRoutes, financeRoutes, articlesRoutes, administrationRoutes, chatRoutes, planningRoutes, downloadsRoutes, instagramRoutes, linksRoutes, formsRoutes, slotsRoutes, signaturesRoutes, systemRoutes);
 app.use("/api/v1", v1);
 
 app.use((_req, res) => res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Endpoint tidak ada" } }));
