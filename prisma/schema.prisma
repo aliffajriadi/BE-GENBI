@@ -504,6 +504,7 @@ model DuesPlan {
   scope              EventScope       @default(ALL)
   divisionId         String?          @map("division_id")
   treasuryDivisionId String?          @map("treasury_division_id") // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
+  lateFee            Int              @default(0) @map("late_fee") // denda sekali bayar saat tagihan lewat jatuh tempo; 0 = tanpa denda
   isActive           Boolean          @default(true) @map("is_active")
   division           Division?        @relation(fields: [divisionId], references: [id])
   createdAt          DateTime         @default(now()) @map("created_at")
@@ -543,6 +544,7 @@ model DuesBill {
   amount      Int
   dueDate     DateTime      @map("due_date")
   status      BillStatus    @default(UNPAID)
+  fine        Int? // denda: null = belum dikenakan, 0 = diputihkan pengelola kas
   plan        DuesPlan      @relation(fields: [planId], references: [id])
   user        User          @relation(fields: [userId], references: [id])
   createdAt   DateTime      @default(now()) @map("created_at")
@@ -564,7 +566,7 @@ model Payment {
   userId             String        @map("user_id")
   amount             Int
   transferDate       DateTime      @map("transfer_date")
-  proofUrl           String        @map("proof_url")
+  proofUrl           String?       @map("proof_url") // null = bayar tunai, dicatat langsung oleh pengelola kas
   treasuryDivisionId String?       @map("treasury_division_id") // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
   status             PaymentStatus @default(PENDING)
   verifiedById       String?       @map("verified_by_id")

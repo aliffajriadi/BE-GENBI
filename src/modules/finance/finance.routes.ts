@@ -15,16 +15,16 @@ import { ok } from "../../utils/response.js";
 import { audit } from "../audit/audit.service.js";
 import { validParticipants } from "../events/events.service.js";
 import { notify } from "../notifications/notifications.service.js";
-import { award } from "../points/points.service.js";
-import { BILL_LABEL } from "./billing.js";
-import { generateBills } from "./finance.service.js";
+import { applyFines, billTotal, generateBills, settlePayment } from "./finance.service.js";
 import { assertTreasury, canManageTreasury, canReadTreasury, treasuryManagers } from "./treasury.js";
-import { id, kasLink, kasOf, ownUpload, rupiah } from "./helpers.js";
+import { billInclude, id, kasLink, kasOf, ownUpload, rupiah, withLabel } from "./helpers.js";
 import { cashRoutes } from "./cash.routes.js";
+import { billsRoutes } from "./bills.routes.js";
 
 export const financeRoutes = Router();
 // Buku kas, ringkasan & laporan ada di cash.routes.ts.
 financeRoutes.use(cashRoutes);
+financeRoutes.use(billsRoutes);
 
 // ───── Rekening tujuan ─────
 
@@ -88,6 +88,7 @@ financeRoutes.patch("/dues-plans/:id", auth, validate(updateDuesPlanSchema), asy
   const before = await prisma.duesPlan.findUniqueOrThrow({ where: { id: id(req.params.id) } });
   assertTreasury(req.user!, before.treasuryDivisionId, "manage");
   const plan = await prisma.duesPlan.update({ where: { id: before.id }, data: req.body });
+  if (req.body.lateFee) await applyFines([plan.id]);
   await audit(req, "duesPlan.update", "DuesPlan", plan.id, before, plan);
   ok(res, plan);
 });
@@ -100,8 +101,6 @@ financeRoutes.post("/dues-plans/:id/generate", auth, async (req, res) => {
 
 // ───── Tagihan ─────
 
-const billInclude = { plan: { select: { name: true, frequency: true, treasuryDivisionId: true } } } as const;
-const withLabel = <T extends { periodLabel: string }>(b: T) => ({ ...b, periodName: BILL_LABEL(b.periodLabel) });
 
 financeRoutes.get("/bills/me", auth, async (req, res) => {
   const bills = await prisma.duesBill.findMany({ where: { userId: req.user!.id }, orderBy: [{ dueDate: "desc" }], include: billInclude, take: 100 });
@@ -134,7 +133,7 @@ financeRoutes.post("/payments", auth, validate(paymentSchema), async (req, res) 
   if (kas.length > 1) throw new AppError("VALIDATION", 400, "Bayar tagihan kas organisasi dan kas divisi secara terpisah (rekening tujuannya berbeda)");
   const t = kas[0] ?? null;
   if (bills.some((b) => !["UNPAID", "REJECTED", "OVERDUE"].includes(b.status))) throw new AppError("VALIDATION", 400, "Ada tagihan yang sudah dibayar atau sedang diverifikasi");
-  const total = bills.reduce((s, b) => s + b.amount, 0);
+  const total = bills.reduce((s, b) => s + billTotal(b), 0);
   if (req.body.amount < total) throw new AppError("VALIDATION", 400, `Nominal kurang dari total tagihan (${rupiah(total)})`);
   const proofUrl = await ownUpload(req.body.proofId, u.id);
 
@@ -181,19 +180,11 @@ financeRoutes.post("/payments/:id/verify", auth, async (req, res) => {
   const p = await prisma.payment.findUniqueOrThrow({ where: { id: id(req.params.id) }, include: { bills: { include: { bill: { include: billInclude } } }, user: { select: { name: true } } } });
   assertTreasury(req.user!, p.treasuryDivisionId, "manage");
   if (p.status !== "PENDING") throw new AppError("INVALID_STATE", 409, "Pembayaran sudah diproses");
-  const periodId = (await prisma.period.findFirstOrThrow({ where: { isActive: true } })).id;
-
   // Verifikasi + buku kas + poin dalam satu transaksi (PRD bagian 12).
   await prisma.$transaction(async (tx) => {
     const n = await tx.payment.updateMany({ where: { id: p.id, status: "PENDING" }, data: { status: "VERIFIED", verifiedById: req.user!.id } });
     if (n.count === 0) throw new AppError("INVALID_STATE", 409, "Pembayaran sudah diproses");
-    await tx.duesBill.updateMany({ where: { id: { in: p.bills.map((b) => b.billId) } }, data: { status: "PAID" } });
-    await tx.cashTransaction.create({
-      data: { treasuryDivisionId: p.treasuryDivisionId, type: "IN", category: "Kas anggota", amount: p.amount, date: p.transferDate, description: `${p.user.name}: ${p.bills.map((b) => `${b.bill.plan.name} ${BILL_LABEL(b.bill.periodLabel)}`).join(", ")}`, refType: "Payment", refId: p.id },
-    });
-    for (const { bill } of p.bills) {
-      if (p.transferDate <= bill.dueDate) await award(tx, { userId: p.userId, periodId, ruleKey: "KAS_ON_TIME", sourceType: "KAS", sourceId: bill.id, createdById: req.user!.id, note: `Bayar kas tepat waktu: ${BILL_LABEL(bill.periodLabel)}` });
-    }
+    await settlePayment(tx, p, p.bills.map((b) => b.bill), p.user.name, req.user!.id);
     await audit(req, "payment.verify", "Payment", p.id, { status: p.status }, { status: "VERIFIED" }, tx);
   });
   await notify([p.userId], { type: "PAYMENT_VERIFIED", title: "Pembayaran kas diverifikasi", body: `${rupiah(p.amount)} sudah tercatat lunas.`, link: `/dashboard/finance/receipt/${p.id}` });

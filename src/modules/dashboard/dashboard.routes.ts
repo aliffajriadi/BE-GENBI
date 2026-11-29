@@ -32,7 +32,7 @@ dashboardRoutes.get("/dashboard", auth, async (req, res) => {
 
   const kas = [null, u.divisionId].filter((t, i) => (i === 0 || t) && canManageTreasury(u, t));
   const [bills, tasks, pendingPayments] = await Promise.all([
-    prisma.duesBill.aggregate({ where: { userId: u.id, status: { in: ["UNPAID", "REJECTED", "OVERDUE"] } }, _count: true, _sum: { amount: true } }),
+    prisma.duesBill.aggregate({ where: { userId: u.id, status: { in: ["UNPAID", "REJECTED", "OVERDUE"] } }, _count: true, _sum: { amount: true, fine: true } }),
     prisma.actionItem.findMany({ where: { picId: u.id, done: false }, orderBy: { dueDate: "asc" }, take: 5, include: { minute: { select: { event: { select: { title: true } } } } } }),
     // Antrean verifikasi dari kas yang dikelola user ini (organisasi dan/atau divisinya).
     kas.length ? prisma.payment.count({ where: { status: "PENDING", OR: kas.map((t) => ({ treasuryDivisionId: t })) } }) : null,
@@ -58,7 +58,7 @@ dashboardRoutes.get("/dashboard", auth, async (req, res) => {
     openEvents,
     pendingLeaves,
     activeUsers,
-    bills: { count: bills._count, amount: bills._sum.amount ?? 0 },
+    bills: { count: bills._count, amount: (bills._sum.amount ?? 0) + (bills._sum.fine ?? 0) },
     tasks,
     pendingPayments,
     attendanceTrend,

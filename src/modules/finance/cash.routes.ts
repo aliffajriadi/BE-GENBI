@@ -1,23 +1,23 @@
 import { Router } from "express";
-import ExcelJS from "exceljs";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { auth } from "../../middlewares/auth.js";
 import { validate } from "../../middlewares/validate.js";
-import {
-    cashTransactionSchema
-} from "../../shared/index.js";
+import { cashTransactionSchema, updateCashTransactionSchema } from "../../shared/index.js";
 import { AppError } from "../../utils/app-error.js";
 import { paging } from "../../utils/paging.js";
 import { ok } from "../../utils/response.js";
 import { audit } from "../audit/audit.service.js";
-import { BILL_LABEL } from "./billing.js";
 import { assertTreasury } from "./treasury.js";
-import { id, kasOf, ownUpload } from "./helpers.js";
+import { id, kasOf, OPEN_BILL, ownUpload } from "./helpers.js";
+import { buildReport, reportRange } from "./report.js";
+import { reportWorkbook } from "./report-excel.js";
+import { simpleWorkbook } from "./report-simple.js";
 
 export const cashRoutes = Router();
 
 // ───── Buku kas ─────
 
+// Dipakai aplikasi mobile (berhalaman). Web memakai /cash-book.
 cashRoutes.get("/cash-transactions", auth, async (req, res) => {
   const t = kasOf(req.query);
   assertTreasury(req.user!, t, "read");
@@ -29,6 +29,24 @@ cashRoutes.get("/cash-transactions", auth, async (req, res) => {
   ok(res, rows, { page, total });
 });
 
+// Buku kas satu periode: saldo awal & tiap transaksi dengan saldo berjalan (terbaru dulu). Penyaringan dilakukan di browser.
+cashRoutes.get("/cash-book", auth, async (req, res) => {
+  const t = kasOf(req.query);
+  assertTreasury(req.user!, t, "read");
+  const { from, to } = reportRange(req.query);
+  const kas = { deletedAt: null, treasuryDivisionId: t };
+  const [before, all, cats] = await Promise.all([
+    prisma.cashTransaction.groupBy({ by: ["type"], where: { ...kas, date: { lt: from } }, _sum: { amount: true } }),
+    prisma.cashTransaction.findMany({ where: { ...kas, date: { gte: from, lte: to } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }], take: 5000 }), // shortcut: satu periode dimuat utuh; cukup untuk ribuan transaksi
+    prisma.cashTransaction.findMany({ where: kas, distinct: ["category"], select: { category: true } }),
+  ]);
+  const sum = (type: "IN" | "OUT") => before.find((r) => r.type === type)?._sum.amount ?? 0;
+  const opening = sum("IN") - sum("OUT");
+  let bal = opening;
+  const rows = all.map((c) => ({ ...c, balance: (bal += c.type === "IN" ? c.amount : -c.amount) }));
+  ok(res, { opening, closing: bal, rows: rows.reverse(), categories: cats.map((c) => c.category).sort() });
+});
+
 cashRoutes.post("/cash-transactions", auth, validate(cashTransactionSchema), async (req, res) => {
   const kas = kasOf(req.query);
   assertTreasury(req.user!, kas, "manage");
@@ -36,6 +54,19 @@ cashRoutes.post("/cash-transactions", auth, validate(cashTransactionSchema), asy
   const t = await prisma.cashTransaction.create({ data: { ...data, treasuryDivisionId: kas, attachmentUrl: attachmentId ? await ownUpload(attachmentId, req.user!.id) : undefined } });
   await audit(req, "cash.create", "CashTransaction", t.id, null, t);
   ok(res, t, undefined, 201);
+});
+
+// Hanya transaksi manual; transaksi dari pembayaran anggota terkunci supaya cocok dengan bukti bayarnya.
+cashRoutes.patch("/cash-transactions/:id", auth, validate(updateCashTransactionSchema), async (req, res) => {
+  const before = await prisma.cashTransaction.findUniqueOrThrow({ where: { id: id(req.params.id) } });
+  assertTreasury(req.user!, before.treasuryDivisionId, "manage");
+  if (before.deletedAt) throw new AppError("NOT_FOUND", 404, "Transaksi tidak ditemukan");
+  if (before.refType === "Payment") throw new AppError("VALIDATION", 400, "Transaksi dari pembayaran kas tidak bisa diubah");
+  const { attachmentId, ...data } = req.body;
+  const attachmentUrl = attachmentId === undefined ? undefined : attachmentId === null ? null : await ownUpload(attachmentId, req.user!.id);
+  const t = await prisma.cashTransaction.update({ where: { id: before.id }, data: { ...data, attachmentUrl } });
+  await audit(req, "cash.update", "CashTransaction", t.id, before, t);
+  ok(res, t);
 });
 
 cashRoutes.delete("/cash-transactions/:id", auth, async (req, res) => {
@@ -55,15 +86,17 @@ cashRoutes.get("/finance/summary", auth, async (req, res) => {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const sixAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-  const [sums, month, pending, overdue, unpaid, recent] = await Promise.all([
+  const [sums, month, pending, overdue, unpaid, recent, latest] = await Promise.all([
     prisma.cashTransaction.groupBy({ by: ["type"], where: cashT, _sum: { amount: true } }),
     prisma.cashTransaction.groupBy({ by: ["type"], where: { ...cashT, date: { gte: monthStart } }, _sum: { amount: true } }),
     prisma.payment.count({ where: { status: "PENDING", treasuryDivisionId: t } }),
-    prisma.duesBill.aggregate({ where: { ...billT, status: "OVERDUE" }, _count: true, _sum: { amount: true } }),
-    prisma.duesBill.aggregate({ where: { ...billT, status: { in: ["UNPAID", "REJECTED", "OVERDUE"] } }, _sum: { amount: true } }),
-    prisma.cashTransaction.findMany({ where: { ...cashT, date: { gte: sixAgo } }, select: { type: true, amount: true, date: true } }),
+    prisma.duesBill.aggregate({ where: { ...billT, status: "OVERDUE" }, _count: true, _sum: { amount: true, fine: true } }),
+    prisma.duesBill.aggregate({ where: { ...billT, status: { in: [...OPEN_BILL] } }, _count: true, _sum: { amount: true, fine: true } }),
+    prisma.cashTransaction.findMany({ where: { ...cashT, date: { gte: sixAgo } }, select: { type: true, amount: true, date: true, category: true } }),
+    prisma.cashTransaction.findMany({ where: cashT, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 5, select: { id: true, type: true, amount: true, date: true, category: true, description: true } }),
   ]);
   const sum = (rows: typeof sums, t: "IN" | "OUT") => rows.find((r) => r.type === t)?._sum.amount ?? 0;
+  const balance = sum(sums, "IN") - sum(sums, "OUT");
   const months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
     const inMonth = (x: { date: Date }) => x.date.getFullYear() === d.getFullYear() && x.date.getMonth() === d.getMonth();
@@ -71,59 +104,47 @@ cashRoutes.get("/finance/summary", auth, async (req, res) => {
       month: d.toLocaleDateString("id-ID", { month: "short" }),
       in: recent.filter((x) => x.type === "IN" && inMonth(x)).reduce((s, x) => s + x.amount, 0),
       out: recent.filter((x) => x.type === "OUT" && inMonth(x)).reduce((s, x) => s + x.amount, 0),
+      balance: 0,
     };
   });
+  // Saldo akhir tiap bulan, dihitung mundur dari saldo sekarang.
+  let close = balance;
+  for (let i = months.length - 1; i >= 0; i--) { months[i].balance = close; close -= months[i].in - months[i].out; }
+  const spend = new Map<string, number>();
+  for (const x of recent) if (x.type === "OUT") spend.set(x.category, (spend.get(x.category) ?? 0) + x.amount);
   ok(res, {
-    balance: sum(sums, "IN") - sum(sums, "OUT"),
+    balance,
     monthIn: sum(month, "IN"),
     monthOut: sum(month, "OUT"),
     pendingPayments: pending,
-    overdue: { count: overdue._count, amount: overdue._sum.amount ?? 0 },
-    outstanding: unpaid._sum.amount ?? 0,
+    overdue: { count: overdue._count, amount: (overdue._sum.amount ?? 0) + (overdue._sum.fine ?? 0) },
+    outstanding: (unpaid._sum.amount ?? 0) + (unpaid._sum.fine ?? 0),
+    outstandingCount: unpaid._count,
     months,
+    topSpend: [...spend].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount).slice(0, 5),
+    latest,
   });
 });
 
-// Laporan Excel: buku kas + rekap tagihan per anggota.
+// ───── Laporan (JSON untuk halaman cetak/PDF, XLSX untuk Excel) ─────
+
+cashRoutes.get("/finance/report", auth, async (req, res) => {
+  const t = kasOf(req.query);
+  assertTreasury(req.user!, t, "read");
+  const { from, to } = reportRange(req.query);
+  ok(res, await buildReport(t, from, to));
+});
+
 cashRoutes.get("/finance/report/export", auth, async (req, res) => {
   const t = kasOf(req.query);
   assertTreasury(req.user!, t, "read");
-  const from = req.query.from ? new Date(String(req.query.from)) : new Date(new Date().getFullYear(), 0, 1);
-  const to = req.query.to ? new Date(String(req.query.to)) : new Date();
-  const [cash, bills] = await Promise.all([
-    prisma.cashTransaction.findMany({ where: { deletedAt: null, treasuryDivisionId: t, date: { gte: from, lte: to } }, orderBy: { date: "asc" } }),
-    prisma.duesBill.findMany({ where: { plan: { treasuryDivisionId: t } }, include: { user: { select: { name: true } }, plan: { select: { name: true } } }, orderBy: [{ user: { name: "asc" } }, { dueDate: "asc" }] }),
-  ]);
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Buku kas");
-  ws.columns = [
-    { header: "Tanggal", key: "date", width: 14 },
-    { header: "Jenis", key: "type", width: 10 },
-    { header: "Kategori", key: "category", width: 20 },
-    { header: "Keterangan", key: "description", width: 50 },
-    { header: "Masuk", key: "in", width: 14 },
-    { header: "Keluar", key: "out", width: 14 },
-    { header: "Saldo", key: "balance", width: 14 },
-  ];
-  let bal = 0;
-  for (const t of cash) {
-    bal += t.type === "IN" ? t.amount : -t.amount;
-    ws.addRow({ date: t.date, type: t.type === "IN" ? "Masuk" : "Keluar", category: t.category, description: t.description, in: t.type === "IN" ? t.amount : null, out: t.type === "OUT" ? t.amount : null, balance: bal });
-  }
-  const ws2 = wb.addWorksheet("Tagihan anggota");
-  ws2.columns = [
-    { header: "Anggota", key: "name", width: 28 },
-    { header: "Iuran", key: "plan", width: 22 },
-    { header: "Periode", key: "period", width: 18 },
-    { header: "Nominal", key: "amount", width: 12 },
-    { header: "Jatuh tempo", key: "due", width: 14 },
-    { header: "Status", key: "status", width: 12 },
-  ];
-  const STATUS: Record<string, string> = { UNPAID: "Belum bayar", PENDING: "Menunggu", PAID: "Lunas", REJECTED: "Ditolak", OVERDUE: "Menunggak" };
-  for (const b of bills) ws2.addRow({ name: b.user.name, plan: b.plan.name, period: BILL_LABEL(b.periodLabel), amount: b.amount, due: b.dueDate, status: STATUS[b.status] });
-  for (const s of [ws, ws2]) s.getRow(1).font = { bold: true };
+  const { from, to } = reportRange(req.query);
+  const report = await buildReport(t, from, to);
+  const simple = req.query.format === "simple";
+  const wb = simple ? await simpleWorkbook(t, from, to, report.opening) : await reportWorkbook(report);
+  const day = (d: Date) => new Date(d.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  res.setHeader("Content-Disposition", `attachment; filename="laporan-keuangan.xlsx"`);
+  res.setHeader("Content-Disposition", `attachment; filename="laporan-keuangan${simple ? "-sederhana" : ""}-${day(from)}_${day(to)}.xlsx"`);
   await wb.xlsx.write(res);
   res.end();
 });
