@@ -126,6 +126,32 @@ cashRoutes.get("/finance/summary", auth, async (req, res) => {
   });
 });
 
+// Pantauan semua kas divisi (Bendahara umum & pengurus ber-finance.read): saldo, arus bulan ini, tunggakan.
+cashRoutes.get("/finance/divisions-overview", auth, async (req, res) => {
+  if (!req.user!.permissions.has("finance.read")) throw new AppError("FORBIDDEN", 403, "Tidak punya akses");
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const notOrg = { treasuryDivisionId: { not: null } };
+  const [divisions, total, month, open] = await Promise.all([
+    prisma.division.findMany({ where: { periodId: req.user!.periodId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.cashTransaction.groupBy({ by: ["treasuryDivisionId", "type"], where: { deletedAt: null, ...notOrg }, _sum: { amount: true } }),
+    prisma.cashTransaction.groupBy({ by: ["treasuryDivisionId", "type"], where: { deletedAt: null, ...notOrg, date: { gte: monthStart } }, _sum: { amount: true } }),
+    prisma.duesBill.findMany({ where: { status: { in: [...OPEN_BILL] }, plan: notOrg }, select: { amount: true, fine: true, status: true, plan: { select: { treasuryDivisionId: true } } } }),
+  ]);
+  const pick = (rows: typeof total, d: string, t: "IN" | "OUT") => rows.find((r) => r.treasuryDivisionId === d && r.type === t)?._sum.amount ?? 0;
+  ok(res, divisions.map((d) => {
+    const bills = open.filter((b) => b.plan.treasuryDivisionId === d.id);
+    return {
+      id: d.id,
+      name: d.name,
+      balance: pick(total, d.id, "IN") - pick(total, d.id, "OUT"),
+      monthIn: pick(month, d.id, "IN"),
+      monthOut: pick(month, d.id, "OUT"),
+      outstanding: bills.reduce((s, b) => s + b.amount + (b.fine ?? 0), 0),
+      overdue: bills.filter((b) => b.status === "OVERDUE").length,
+    };
+  }));
+});
+
 // ───── Laporan (JSON untuk halaman cetak/PDF, XLSX untuk Excel) ─────
 
 cashRoutes.get("/finance/report", auth, async (req, res) => {
