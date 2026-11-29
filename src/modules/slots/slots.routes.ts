@@ -128,7 +128,7 @@ slotsRoutes.post("/slot-view/:slug/join", auth, validate(slotJoinSchema), async 
   await prisma
     .$transaction(async (tx) => {
       // Kunci baris pilihan: klik bersamaan diantre, jadi kuota tidak bisa jebol.
-      const [g] = await tx.$queryRaw<{ capacity: number | null }[]>`SELECT capacity FROM \`SlotGroup\` WHERE id = ${groupId} AND listId = ${l.id} FOR UPDATE`;
+      const [g] = await tx.$queryRaw<{ capacity: number | null }[]>`SELECT capacity FROM \`slot_groups\` WHERE id = ${groupId} AND list_id = ${l.id} FOR UPDATE`;
       if (!g) throw new AppError("VALIDATION", 400, "Pilihan tidak ada di list ini");
       const mine = await tx.slotEntry.findUnique({ where: { listId_userId: { listId: l.id, userId } } });
       // Pilihan sama = perbarui jawaban saja (tidak makan slot baru).

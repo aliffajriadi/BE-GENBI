@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../../lib/prisma.js";
 import { auth, type AuthUser } from "../../middlewares/auth.js";
 import { validate } from "../../middlewares/validate.js";
+import { formLimiter } from "../../middlewares/rate-limit.js";
 import { photoboothTemplateSchema } from "../../shared/index.js";
 import { AppError } from "../../utils/app-error.js";
 import { ok } from "../../utils/response.js";
@@ -22,8 +23,21 @@ async function editable(u: AuthUser, id: string) {
   return t;
 }
 
+// Paling sering dipakai di atas. Nama pembuat hanya tampil kalau profilnya publik.
 photoboothRoutes.get("/public/photobooth", async (_req, res) => {
-  ok(res, await prisma.photoboothTemplate.findMany({ where: { published: true }, select: { id: true, name: true, design: true }, orderBy: { updatedAt: "desc" } }));
+  const rows = await prisma.photoboothTemplate.findMany({
+    where: { published: true },
+    select: { id: true, name: true, design: true, uses: true, createdBy: { select: { name: true, profilePublic: true, deletedAt: true } } },
+    orderBy: [{ uses: "desc" }, { updatedAt: "desc" }],
+  });
+  ok(res, rows.map(({ createdBy: u, ...t }) => ({ ...t, author: u.profilePublic && !u.deletedAt ? u.name : null })));
+});
+
+// Dipanggil sekali per sesi foto yang selesai. Dibatasi per IP supaya hitungan tidak mudah digelembungkan.
+photoboothRoutes.post("/public/photobooth/:id/use", formLimiter, async (req, res) => {
+  const { count } = await prisma.photoboothTemplate.updateMany({ where: { id: String(req.params.id), published: true }, data: { uses: { increment: 1 } } });
+  if (!count) throw new AppError("NOT_FOUND", 404, "Template tidak ditemukan");
+  ok(res, null);
 });
 
 // Pengurus melihat semua (untuk review); anggota lain hanya miliknya + yang sudah tampil.

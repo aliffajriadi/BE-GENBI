@@ -19,26 +19,26 @@ enum UserStatus {
 model User {
   id            String     @id @default(cuid())
   email         String?    @unique // opsional; login bisa pakai email atau NIM
-  passwordHash  String
+  passwordHash  String     @map("password_hash")
   name          String
   nim           String?    @unique // wajib untuk anggota (dicek di aplikasi); kosong hanya untuk akun lama/admin
   phone         String?
   campus        String?
   major         String?
   batch         String?
-  avatarUrl     String?
-  coverUrl      String? // latar profil
+  avatarUrl     String?    @map("avatar_url")
+  coverUrl      String?    @map("cover_url") // latar profil
   bio           String?    @db.VarChar(300)
   instagram     String? // username tanpa @
   tiktok        String? // username tanpa @
   linkedin      String? // slug profil: linkedin.com/in/<slug>
   website       String?
-  profilePublic Boolean    @default(true) // tampil di halaman Anggota web publik (anggota bisa menyembunyikan)
+  profilePublic Boolean    @default(true) @map("profile_public") // tampil di halaman Anggota web publik (anggota bisa menyembunyikan)
   status        UserStatus @default(ACTIVE)
-  deviceId      String?
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-  deletedAt     DateTime?
+  deviceId      String?    @map("device_id")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+  deletedAt     DateTime?  @map("deleted_at")
 
   memberships         Membership[]
   refreshTokens       RefreshToken[]
@@ -77,48 +77,57 @@ model User {
   slotEntries         SlotEntry[]
   signatures          Signature[]
   tags                ProfileTag[]         @relation("UserTags")
+
+  @@map("users")
 }
 
 model Role {
   id          String           @id @default(cuid())
   key         String           @unique // SYS_ADMIN, KETUM, SEKRETARIS, BENDAHARA, KADIV, ANGGOTA
   name        String
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
   permissions RolePermission[]
   memberships Membership[]
+
+  @@map("roles")
 }
 
 model Permission {
   id        String           @id @default(cuid())
   key       String           @unique // contoh: article.publish
   label     String
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
   roles     RolePermission[]
+
+  @@map("permissions")
 }
 
 model RolePermission {
-  roleId       String
-  permissionId String
+  roleId       String     @map("role_id")
+  permissionId String     @map("permission_id")
   role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@id([roleId, permissionId])
+  @@map("role_permissions")
 }
 
 model Period {
   id          String        @id @default(cuid())
   name        String        @unique // 2026/2027
-  startDate   DateTime
-  endDate     DateTime
-  isActive    Boolean       @default(false)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  startDate   DateTime      @map("start_date")
+  endDate     DateTime      @map("end_date")
+  isActive    Boolean       @default(false) @map("is_active")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
   divisions   Division[]
   memberships Membership[]
   pointLedger PointLedger[]
   documents   Document[]
+
+  @@map("periods")
 }
 
 model Division {
@@ -126,10 +135,10 @@ model Division {
   name        String
   slug        String
   description String?         @db.Text
-  periodId    String
+  periodId    String          @map("period_id")
   period      Period          @relation(fields: [periodId], references: [id])
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
   memberships Membership[]
   articles    Article[]
   events      Event[]
@@ -140,36 +149,40 @@ model Division {
   grants      DivisionGrant[]
 
   @@unique([periodId, slug])
+  @@map("divisions")
 }
 
 // Riwayat jabatan per periode. Role aktif user = membership di periode aktif.
 model Membership {
   id         String    @id @default(cuid())
-  userId     String
-  periodId   String
-  roleId     String
-  divisionId String?
+  userId     String    @map("user_id")
+  periodId   String    @map("period_id")
+  roleId     String    @map("role_id")
+  divisionId String?   @map("division_id")
   position   String? // jabatan, misal "Kepala Divisi Media"
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   period     Period    @relation(fields: [periodId], references: [id])
   role       Role      @relation(fields: [roleId], references: [id])
   division   Division? @relation(fields: [divisionId], references: [id])
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
 
   @@unique([userId, periodId])
+  @@map("memberships")
 }
 
 model RefreshToken {
   id        String    @id @default(cuid())
-  userId    String
-  tokenHash String    @unique
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
   device    String?
-  expiresAt DateTime
-  revokedAt DateTime?
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@map("refresh_tokens")
 }
 
 // ───────────── Konten ─────────────
@@ -194,81 +207,91 @@ model Article {
   title       String
   slug        String            @unique
   excerpt     String?           @db.Text
-  contentJson Json?
-  contentHtml String?           @db.LongText
-  coverUrl    String?
-  coverAlt    String?
+  contentJson Json?             @map("content_json")
+  contentHtml String?           @map("content_html") @db.LongText
+  coverUrl    String?           @map("cover_url")
+  coverAlt    String?           @map("cover_alt")
   status      ArticleStatus     @default(DRAFT)
   kind        ArticleKind       @default(PERSONAL)
-  authorId    String
-  divisionId  String?
-  publishedAt DateTime?
-  scheduledAt DateTime?
-  seoTitle    String?
-  seoDesc     String?
-  viewCount   Int               @default(0)
+  authorId    String            @map("author_id")
+  divisionId  String?           @map("division_id")
+  publishedAt DateTime?         @map("published_at")
+  scheduledAt DateTime?         @map("scheduled_at")
+  seoTitle    String?           @map("seo_title")
+  seoDesc     String?           @map("seo_desc")
+  viewCount   Int               @default(0) @map("view_count")
   author      User              @relation("ArticleAuthor", fields: [authorId], references: [id])
   division    Division?         @relation(fields: [divisionId], references: [id])
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  deletedAt   DateTime?
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  deletedAt   DateTime?         @map("deleted_at")
   revisions   ArticleRevision[]
   reviews     ArticleReview[]
   tags        ArticleTag[]
 
   @@index([status, kind, publishedAt])
+  @@map("articles")
 }
 
 model ArticleRevision {
   id          String   @id @default(cuid())
-  articleId   String
-  contentJson Json
-  editorId    String
+  articleId   String   @map("article_id")
+  contentJson Json     @map("content_json")
+  editorId    String   @map("editor_id")
   article     Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
   editor      User     @relation(fields: [editorId], references: [id])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("article_revisions")
 }
 
 model ArticleReview {
   id         String   @id @default(cuid())
-  articleId  String
-  reviewerId String
+  articleId  String   @map("article_id")
+  reviewerId String   @map("reviewer_id")
   decision   String // APPROVE | REVISION
   note       String?  @db.Text
   article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
   reviewer   User     @relation(fields: [reviewerId], references: [id])
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("article_reviews")
 }
 
 model Tag {
   id        String       @id @default(cuid())
   name      String
   slug      String       @unique
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
   articles  ArticleTag[]
+
+  @@map("tags")
 }
 
 model ArticleTag {
-  articleId String
-  tagId     String
+  articleId String  @map("article_id")
+  tagId     String  @map("tag_id")
   article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
   tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
   @@id([articleId, tagId])
+  @@map("article_tags")
 }
 
 model Page {
   id          String    @id @default(cuid())
   title       String
   slug        String    @unique
-  contentJson Json?
-  contentHtml String?   @db.LongText
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
+  contentJson Json?     @map("content_json")
+  contentHtml String?   @map("content_html") @db.LongText
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@map("pages")
 }
 
 // ───────────── Absensi ─────────────
@@ -295,40 +318,43 @@ model Event {
   id               String             @id @default(cuid())
   title            String
   type             EventType
-  startAt          DateTime
-  endAt            DateTime
-  lateAfter        DateTime
+  startAt          DateTime           @map("start_at")
+  endAt            DateTime           @map("end_at")
+  lateAfter        DateTime           @map("late_after")
   location         String?
   lat              Float?
   lng              Float?
-  radiusM          Int?
-  geofenceOn       Boolean            @default(false)
-  pointHadir       Int? // override aturan poin; null = pakai PointRule
-  pointTelat       Int?
+  radiusM          Int?               @map("radius_m")
+  geofenceOn       Boolean            @default(false) @map("geofence_on")
+  pointHadir       Int?               @map("point_hadir") // override aturan poin; null = pakai PointRule
+  pointTelat       Int?               @map("point_telat")
   scope            EventScope         @default(ALL)
-  divisionId       String?
-  createdById      String
-  attendanceStatus AttendanceWindow   @default(CLOSED)
-  qrSecret         String? // dibuat saat absensi dibuka
+  divisionId       String?            @map("division_id")
+  createdById      String             @map("created_by_id")
+  attendanceStatus AttendanceWindow   @default(CLOSED) @map("attendance_status")
+  qrSecret         String?            @map("qr_secret") // dibuat saat absensi dibuka
   division         Division?          @relation(fields: [divisionId], references: [id])
   createdBy        User               @relation("EventCreator", fields: [createdById], references: [id])
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  deletedAt        DateTime?
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  deletedAt        DateTime?          @map("deleted_at")
   participants     EventParticipant[]
   attendances      Attendance[]
   leaveRequests    LeaveRequest[]
   minutes          MeetingMinute[]
   channels         Channel[]
+
+  @@map("events")
 }
 
 model EventParticipant {
-  eventId String
-  userId  String
+  eventId String @map("event_id")
+  userId  String @map("user_id")
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([eventId, userId])
+  @@map("event_participants")
 }
 
 enum AttendanceStatus {
@@ -348,21 +374,22 @@ enum AttendanceMethod {
 
 model Attendance {
   id        String           @id @default(cuid())
-  eventId   String
-  userId    String
+  eventId   String           @map("event_id")
+  userId    String           @map("user_id")
   status    AttendanceStatus
   method    AttendanceMethod
-  scannedAt DateTime         @default(now())
+  scannedAt DateTime         @default(now()) @map("scanned_at")
   lat       Float?
   lng       Float?
-  deviceId  String?
+  deviceId  String?          @map("device_id")
   note      String?
   event     Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user      User             @relation(fields: [userId], references: [id])
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
 
   @@unique([eventId, userId]) // anti replay / absen dobel
+  @@map("attendances")
 }
 
 enum LeaveStatus {
@@ -378,21 +405,22 @@ enum LeaveKind {
 
 model LeaveRequest {
   id            String      @id @default(cuid())
-  eventId       String
-  userId        String
+  eventId       String      @map("event_id")
+  userId        String      @map("user_id")
   kind          LeaveKind   @default(IZIN)
   reason        String      @db.Text
-  videoUrl      String?
-  attachmentUrl String?
+  videoUrl      String?     @map("video_url")
+  attachmentUrl String?     @map("attachment_url")
   status        LeaveStatus @default(PENDING)
-  decidedById   String?
+  decidedById   String?     @map("decided_by_id")
   event         Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user          User        @relation("LeaveRequester", fields: [userId], references: [id])
   decidedBy     User?       @relation("LeaveDecider", fields: [decidedById], references: [id])
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
 
   @@unique([eventId, userId])
+  @@map("leave_requests")
 }
 
 // ───────────── Poin ─────────────
@@ -415,45 +443,49 @@ model PointRule {
   label       String
   points      Int
   trigger     PointTrigger
-  isActive    Boolean      @default(true)
-  updatedById String?
+  isActive    Boolean      @default(true) @map("is_active")
+  updatedById String?      @map("updated_by_id")
   updatedBy   User?        @relation(fields: [updatedById], references: [id])
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  @@map("point_rules")
 }
 
 model PointLedger {
   id          String      @id @default(cuid())
-  userId      String
-  periodId    String
+  userId      String      @map("user_id")
+  periodId    String      @map("period_id")
   points      Int
-  sourceType  PointSource
-  sourceId    String?
+  sourceType  PointSource @map("source_type")
+  sourceId    String?     @map("source_id")
   note        String?
-  createdById String?
+  createdById String?     @map("created_by_id")
   user        User        @relation("LedgerUser", fields: [userId], references: [id])
   period      Period      @relation(fields: [periodId], references: [id])
   createdBy   User?       @relation("LedgerCreator", fields: [createdById], references: [id])
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
 
   @@index([periodId, userId])
+  @@map("point_ledgers")
 }
 
 // ───────────── Keuangan ─────────────
 
 model BankAccount {
   id                 String   @id @default(cuid())
-  bankName           String
-  accountNumber      String
-  accountName        String
-  qrisImageUrl       String?
-  treasuryDivisionId String? // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
-  isActive           Boolean  @default(true)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  bankName           String   @map("bank_name")
+  accountNumber      String   @map("account_number")
+  accountName        String   @map("account_name")
+  qrisImageUrl       String?  @map("qris_image_url")
+  treasuryDivisionId String?  @map("treasury_division_id") // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   @@index([treasuryDivisionId])
+  @@map("bank_accounts")
 }
 
 enum DuesFrequency {
@@ -467,30 +499,32 @@ model DuesPlan {
   name               String
   amount             Int
   frequency          DuesFrequency
-  dueDay             Int? // MONTHLY/SEMESTER: tanggal jatuh tempo di bulan tagihan
-  dueDate            DateTime? // ONCE (iuran insidental)
+  dueDay             Int?             @map("due_day") // MONTHLY/SEMESTER: tanggal jatuh tempo di bulan tagihan
+  dueDate            DateTime?        @map("due_date") // ONCE (iuran insidental)
   scope              EventScope       @default(ALL)
-  divisionId         String?
-  treasuryDivisionId String? // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
-  isActive           Boolean          @default(true)
+  divisionId         String?          @map("division_id")
+  treasuryDivisionId String?          @map("treasury_division_id") // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
+  isActive           Boolean          @default(true) @map("is_active")
   division           Division?        @relation(fields: [divisionId], references: [id])
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
-  deletedAt          DateTime?
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+  deletedAt          DateTime?        @map("deleted_at")
   bills              DuesBill[]
   members            DuesPlanMember[] // scope MANUAL: hanya orang-orang ini yang ditagih
 
   @@index([treasuryDivisionId])
+  @@map("dues_plans")
 }
 
 model DuesPlanMember {
-  planId String
-  userId String
+  planId String   @map("plan_id")
+  userId String   @map("user_id")
   plan   DuesPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
   user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([planId, userId])
   @@index([userId])
+  @@map("dues_plan_members")
 }
 
 enum BillStatus {
@@ -503,19 +537,20 @@ enum BillStatus {
 
 model DuesBill {
   id          String        @id @default(cuid())
-  planId      String
-  userId      String
-  periodLabel String
+  planId      String        @map("plan_id")
+  userId      String        @map("user_id")
+  periodLabel String        @map("period_label")
   amount      Int
-  dueDate     DateTime
+  dueDate     DateTime      @map("due_date")
   status      BillStatus    @default(UNPAID)
   plan        DuesPlan      @relation(fields: [planId], references: [id])
   user        User          @relation(fields: [userId], references: [id])
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
   payments    PaymentBill[]
 
   @@unique([planId, userId, periodLabel])
+  @@map("dues_bills")
 }
 
 enum PaymentStatus {
@@ -526,30 +561,32 @@ enum PaymentStatus {
 
 model Payment {
   id                 String        @id @default(cuid())
-  userId             String
+  userId             String        @map("user_id")
   amount             Int
-  transferDate       DateTime
-  proofUrl           String
-  treasuryDivisionId String? // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
+  transferDate       DateTime      @map("transfer_date")
+  proofUrl           String        @map("proof_url")
+  treasuryDivisionId String?       @map("treasury_division_id") // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
   status             PaymentStatus @default(PENDING)
-  verifiedById       String?
-  rejectReason       String?
+  verifiedById       String?       @map("verified_by_id")
+  rejectReason       String?       @map("reject_reason")
   user               User          @relation("PaymentUser", fields: [userId], references: [id])
   verifiedBy         User?         @relation("PaymentVerifier", fields: [verifiedById], references: [id])
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
   bills              PaymentBill[]
 
   @@index([treasuryDivisionId])
+  @@map("payments")
 }
 
 model PaymentBill {
-  paymentId String
-  billId    String
+  paymentId String   @map("payment_id")
+  billId    String   @map("bill_id")
   payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   bill      DuesBill @relation(fields: [billId], references: [id], onDelete: Cascade)
 
   @@id([paymentId, billId])
+  @@map("payment_bills")
 }
 
 enum CashType {
@@ -564,15 +601,16 @@ model CashTransaction {
   amount             Int
   date               DateTime
   description        String?
-  attachmentUrl      String?
-  treasuryDivisionId String? // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
-  refType            String?
-  refId              String?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-  deletedAt          DateTime?
+  attachmentUrl      String?   @map("attachment_url")
+  treasuryDivisionId String?   @map("treasury_division_id") // kas pemilik: null = kas organisasi (Bendahara), selain itu id divisi (kas divisi)
+  refType            String?   @map("ref_type")
+  refId              String?   @map("ref_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  deletedAt          DateTime? @map("deleted_at")
 
   @@index([treasuryDivisionId])
+  @@map("cash_transactions")
 }
 
 // ───────────── Administrasi ─────────────
@@ -589,62 +627,72 @@ model Letter {
   subject      String
   counterparty String // pengirim (IN) / penerima (OUT)
   date         DateTime
-  fileUrl      String?
+  fileUrl      String?         @map("file_url")
   status       String          @default("DRAFT")
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  deletedAt    DateTime?
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  deletedAt    DateTime?       @map("deleted_at")
   dispositions Disposition[]
+
+  @@map("letters")
 }
 
 model Disposition {
   id           String    @id @default(cuid())
-  letterId     String
-  toUserId     String?
-  toDivisionId String?
+  letterId     String    @map("letter_id")
+  toUserId     String?   @map("to_user_id")
+  toDivisionId String?   @map("to_division_id")
   note         String?   @db.Text
   letter       Letter    @relation(fields: [letterId], references: [id], onDelete: Cascade)
   toUser       User?     @relation(fields: [toUserId], references: [id])
   toDivision   Division? @relation(fields: [toDivisionId], references: [id])
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@map("dispositions")
 }
 
 model MeetingMinute {
   id          String       @id @default(cuid())
-  eventId     String
+  eventId     String       @map("event_id")
   content     String       @db.LongText
   decisions   String?      @db.Text
   event       Event        @relation(fields: [eventId], references: [id])
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
   actionItems ActionItem[]
+
+  @@map("meeting_minutes")
 }
 
 model ActionItem {
   id        String        @id @default(cuid())
-  minuteId  String
-  picId     String
+  minuteId  String        @map("minute_id")
+  picId     String        @map("pic_id")
   title     String
-  dueDate   DateTime?
+  dueDate   DateTime?     @map("due_date")
   done      Boolean       @default(false)
   minute    MeetingMinute @relation(fields: [minuteId], references: [id], onDelete: Cascade)
   pic       User          @relation(fields: [picId], references: [id])
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  @@map("action_items")
 }
 
 model Document {
   id         String    @id @default(cuid())
   title      String
   category   String
-  periodId   String?
-  fileUrl    String
+  periodId   String?   @map("period_id")
+  fileUrl    String    @map("file_url")
   visibility String    @default("PENGURUS")
   period     Period?   @relation(fields: [periodId], references: [id])
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  deletedAt  DateTime?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  @@map("documents")
 }
 
 // ───────────── Chat ─────────────
@@ -663,82 +711,88 @@ model Channel {
   name        String
   description String?         @db.VarChar(300)
   type        ChannelType
-  readOnly    Boolean         @default(false) // true = hanya pengelola yang bisa kirim pesan (pengumuman)
-  createdById String?
-  archivedAt  DateTime?
-  divisionId  String? // lingkup divisi (wajib untuk channel buatan Kadiv)
-  eventId     String?
+  readOnly    Boolean         @default(false) @map("read_only") // true = hanya pengelola yang bisa kirim pesan (pengumuman)
+  createdById String?         @map("created_by_id")
+  archivedAt  DateTime?       @map("archived_at")
+  divisionId  String?         @map("division_id") // lingkup divisi (wajib untuk channel buatan Kadiv)
+  eventId     String?         @map("event_id")
   division    Division?       @relation(fields: [divisionId], references: [id])
   event       Event?          @relation(fields: [eventId], references: [id])
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
   members     ChannelMember[]
   messages    Message[]
+
+  @@map("channels")
 }
 
 model ChannelMember {
-  channelId  String
-  userId     String
-  isMember   Boolean   @default(false) // untuk channel CUSTOM: boleh melihat & ikut; baris lain hanya menyimpan status baca
-  mutedUntil DateTime?
-  lastReadAt DateTime?
+  channelId  String    @map("channel_id")
+  userId     String    @map("user_id")
+  isMember   Boolean   @default(false) @map("is_member") // untuk channel CUSTOM: boleh melihat & ikut; baris lain hanya menyimpan status baca
+  mutedUntil DateTime? @map("muted_until")
+  lastReadAt DateTime? @map("last_read_at")
   channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([channelId, userId])
+  @@map("channel_members")
 }
 
 model Message {
   id          String    @id @default(cuid())
-  channelId   String
-  senderId    String
+  channelId   String    @map("channel_id")
+  senderId    String    @map("sender_id")
   body        String    @db.Text
   attachments Json?
-  replyToId   String?
+  replyToId   String?   @map("reply_to_id")
   pinned      Boolean   @default(false)
-  editedAt    DateTime?
+  editedAt    DateTime? @map("edited_at")
   channel     Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
   sender      User      @relation(fields: [senderId], references: [id])
   replyTo     Message?  @relation("Reply", fields: [replyToId], references: [id])
   replies     Message[] @relation("Reply")
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
 
   @@index([channelId, createdAt])
+  @@map("messages")
 }
 
 // ───────────── Sistem ─────────────
 
 model Notification {
   id        String    @id @default(cuid())
-  userId    String
+  userId    String    @map("user_id")
   type      String
   title     String
   body      String?   @db.Text
   data      Json?
-  readAt    DateTime?
+  readAt    DateTime? @map("read_at")
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
 
   @@index([userId, readAt])
+  @@map("notifications")
 }
 
 model AuditLog {
   id        String   @id @default(cuid())
-  actorId   String?
+  actorId   String?  @map("actor_id")
   action    String
   entity    String
-  entityId  String?
+  entityId  String?  @map("entity_id")
   before    Json?
   after     Json?
   ip        String?
   actor     User?    @relation(fields: [actorId], references: [id])
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([entity, entityId])
+  @@map("audit_logs")
 }
 
 model Upload {
@@ -746,75 +800,82 @@ model Upload {
   key       String   @unique // path relatif di storage/
   mime      String
   size      Int
-  isPrivate Boolean  @default(true)
-  ownerId   String
+  isPrivate Boolean  @default(true) @map("is_private")
+  ownerId   String   @map("owner_id")
   owner     User     @relation(fields: [ownerId], references: [id])
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("uploads")
 }
 
 // Akses yang didelegasikan Kepala Divisi ke anggota divisinya. Berlaku hanya di lingkup divisi itu.
 // area: "events" (kegiatan & rapat divisi), "chat" (diskusi divisi), "points" (beri poin anggota divisi).
 model DivisionGrant {
   id          String   @id @default(cuid())
-  divisionId  String
-  userId      String
+  divisionId  String   @map("division_id")
+  userId      String   @map("user_id")
   area        String
-  grantedById String
+  grantedById String   @map("granted_by_id")
   division    Division @relation(fields: [divisionId], references: [id], onDelete: Cascade)
   user        User     @relation("GrantUser", fields: [userId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
+  createdAt   DateTime @default(now()) @map("created_at")
 
   @@unique([divisionId, userId, area])
+  @@map("division_grants")
 }
 
 // ───── Planning divisi (kanban) ─────
 // Satu papan per divisi; kolom bebas diatur pengelola (Kadiv / anggota berakses "planning").
 model Board {
   id         String        @id @default(cuid())
-  divisionId String        @unique
+  divisionId String        @unique @map("division_id")
   division   Division      @relation(fields: [divisionId], references: [id], onDelete: Cascade)
   columns    BoardColumn[]
   cards      BoardCard[]
   notes      BoardNote[]
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  @@map("boards")
 }
 
 model BoardColumn {
   id        String      @id @default(cuid())
-  boardId   String
+  boardId   String      @map("board_id")
   name      String
   position  Int
-  isDone    Boolean     @default(false) // kartu di kolom ini dianggap selesai (tidak ditandai terlambat)
+  isDone    Boolean     @default(false) @map("is_done") // kartu di kolom ini dianggap selesai (tidak ditandai terlambat)
   board     Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
   cards     BoardCard[]
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
 
   @@index([boardId, position])
+  @@map("board_columns")
 }
 
 model BoardCard {
   id          String         @id @default(cuid())
-  boardId     String
-  columnId    String
+  boardId     String         @map("board_id")
+  columnId    String         @map("column_id")
   title       String
   description String?        @db.Text
-  dueDate     DateTime?
+  dueDate     DateTime?      @map("due_date")
   checklist   Json? // [{ id, text, done }]
   priority    CardPriority   @default(NORMAL)
   position    Int
-  createdById String
+  createdById String         @map("created_by_id")
   board       Board          @relation(fields: [boardId], references: [id], onDelete: Cascade)
   column      BoardColumn    @relation(fields: [columnId], references: [id])
   assignees   User[]         @relation("CardAssignees") // PIC bisa lebih dari satu
   createdBy   User           @relation("CardCreator", fields: [createdById], references: [id])
   comments    BoardComment[]
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
 
   @@index([columnId, position])
+  @@map("board_cards")
 }
 
 enum CardPriority {
@@ -827,32 +888,34 @@ enum CardPriority {
 // Komentar diskusi di kartu planning.
 model BoardComment {
   id        String    @id @default(cuid())
-  cardId    String
-  authorId  String
+  cardId    String    @map("card_id")
+  authorId  String    @map("author_id")
   body      String    @db.Text
   card      BoardCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
   author    User      @relation(fields: [authorId], references: [id])
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
 
   @@index([cardId, createdAt])
+  @@map("board_comments")
 }
 
 // Catatan & link divisi (mis. link Canva yang sedang dipakai). Yang di-pin tampil di atas papan.
 model BoardNote {
   id          String   @id @default(cuid())
-  boardId     String
+  boardId     String   @map("board_id")
   title       String
   url         String?  @db.VarChar(1000)
   body        String?  @db.Text
   pinned      Boolean  @default(false)
-  createdById String
+  createdById String   @map("created_by_id")
   board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
   createdBy   User     @relation(fields: [createdById], references: [id])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@index([boardId, pinned])
+  @@map("board_notes")
 }
 
 // Shortlink pakai domain sendiri: /l/<slug> diarahkan ke url.
@@ -863,10 +926,12 @@ model ShortLink {
   title       String
   active      Boolean  @default(true)
   clicks      Int      @default(0)
-  createdById String
+  createdById String   @map("created_by_id")
   createdBy   User     @relation(fields: [createdById], references: [id])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("short_links")
 }
 
 // Form ala Google Form. Pertanyaan disimpan sebagai JSON di Form dan dikunci setelah ada respons.
@@ -882,28 +947,31 @@ model Form {
   description String?        @db.Text
   questions   Json // [{ id, type, label, help?, required, options? }]
   audience    FormAudience   @default(MEMBERS)
-  isOpen      Boolean        @default(true)
-  closesAt    DateTime?
-  onePerUser  Boolean        @default(true) // hanya berlaku untuk MEMBERS
+  isOpen      Boolean        @default(true) @map("is_open")
+  closesAt    DateTime?      @map("closes_at")
+  onePerUser  Boolean        @default(true) @map("one_per_user") // hanya berlaku untuk MEMBERS
   theme       Json? // tampilan halaman isi: { style, accent, background, font, radius, coverUrl, showLogo }
-  createdById String
+  createdById String         @map("created_by_id")
   createdBy   User           @relation(fields: [createdById], references: [id])
   responses   FormResponse[]
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  @@map("forms")
 }
 
 model FormResponse {
   id        String   @id @default(cuid())
-  formId    String
-  userId    String?
+  formId    String   @map("form_id")
+  userId    String?  @map("user_id")
   answers   Json // { [questionId]: string | string[] }
   form      Form     @relation(fields: [formId], references: [id], onDelete: Cascade)
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @map("created_at")
 
   @@index([formId, createdAt])
   @@index([formId, userId])
+  @@map("form_responses")
 }
 
 // Slot: pengganti list "yang mau ikut" di grup WA (kelompok, undangan/RSVP, sesi, dll.). Satu anggota maksimal satu pilihan per list.
@@ -912,22 +980,24 @@ model SlotList {
   slug        String      @unique
   title       String
   description String?     @db.Text
-  optionNoun  String      @default("Kelompok") // sebutan pilihan di halaman peserta, mis. Kelompok / Sesi / Kehadiran
-  joinLabel   String      @default("Gabung") // teks tombol, mis. Gabung / Hadir / Daftar
+  optionNoun  String      @default("Kelompok") @map("option_noun") // sebutan pilihan di halaman peserta, mis. Kelompok / Sesi / Kehadiran
+  joinLabel   String      @default("Gabung") @map("join_label") // teks tombol, mis. Gabung / Hadir / Daftar
   questions   Json? // pertanyaan wajib/opsional saat memilih (format sama dengan Form)
-  isOpen      Boolean     @default(true)
-  closesAt    DateTime?
-  createdById String
+  isOpen      Boolean     @default(true) @map("is_open")
+  closesAt    DateTime?   @map("closes_at")
+  createdById String      @map("created_by_id")
   createdBy   User        @relation(fields: [createdById], references: [id])
   groups      SlotGroup[]
   entries     SlotEntry[]
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  @@map("slot_lists")
 }
 
 model SlotGroup {
   id          String      @id @default(cuid())
-  listId      String
+  listId      String      @map("list_id")
   name        String
   description String?
   capacity    Int? // null = tanpa batas
@@ -936,21 +1006,23 @@ model SlotGroup {
   entries     SlotEntry[]
 
   @@index([listId, position])
+  @@map("slot_groups")
 }
 
 model SlotEntry {
   id        String    @id @default(cuid())
-  listId    String
-  groupId   String
-  userId    String
+  listId    String    @map("list_id")
+  groupId   String    @map("group_id")
+  userId    String    @map("user_id")
   list      SlotList  @relation(fields: [listId], references: [id], onDelete: Cascade)
   group     SlotGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   answers   Json? // jawaban peserta; hanya untuk pembuat
-  createdAt DateTime  @default(now())
+  createdAt DateTime  @default(now()) @map("created_at")
 
   @@unique([listId, userId])
   @@index([groupId, createdAt])
+  @@map("slot_entries")
 }
 
 // Tanda tangan elektronik: QR berisi <web>/ttd/<code>; halaman publik menampilkan siapa, jabatan, dan untuk agenda apa.
@@ -959,15 +1031,16 @@ model Signature {
   code        String    @unique // acak, tidak bisa ditebak; tetap sama walau isi diubah supaya QR yang sudah dicetak tetap berlaku
   title       String // agenda / acara / dokumen
   purpose     String?   @db.Text // dalam rangka apa
-  signerTitle String // jabatan saat menandatangani, mis. "Ketua Umum GenBI Kepri 2026"
-  signedAt    DateTime  @default(now())
-  revokedAt   DateTime? // dicabut: halaman publik menyatakan tidak berlaku
-  signerId    String
+  signerTitle String    @map("signer_title") // jabatan saat menandatangani, mis. "Ketua Umum GenBI Kepri 2026"
+  signedAt    DateTime  @default(now()) @map("signed_at")
+  revokedAt   DateTime? @map("revoked_at") // dicabut: halaman publik menyatakan tidak berlaku
+  signerId    String    @map("signer_id")
   signer      User      @relation(fields: [signerId], references: [id], onDelete: Restrict)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
 
   @@index([signerId, createdAt])
+  @@map("signatures")
 }
 
 enum TagKind {
@@ -982,9 +1055,10 @@ model ProfileTag {
   name      String   @db.VarChar(40)
   official  Boolean  @default(false) // kategori bidang buatan pengurus inti; false = diketik anggota
   users     User[]   @relation("UserTags")
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @map("created_at")
 
   @@unique([kind, name])
+  @@map("profile_tags")
 }
 
 // Template photobooth halaman publik. Dibuat anggota, tampil setelah dipublish pengurus (article.publish).
@@ -994,10 +1068,12 @@ model PhotoboothTemplate {
   name        String
   design      Json // { width, height, background, elements: [{ id, type: photo|text|image, x, y, w, h, rotation, ... }] }
   published   Boolean  @default(false)
-  createdById String
+  uses        Int      @default(0) // berapa sesi photobooth selesai memakai template ini
+  createdById String   @map("created_by_id")
   createdBy   User     @relation(fields: [createdById], references: [id])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@index([published])
+  @@map("photobooth_templates")
 }

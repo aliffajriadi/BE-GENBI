@@ -60,7 +60,7 @@ tagsRoutes.post("/profile-tags/:id/merge", auth, coreOnly, validate(mergeProfile
   if (id === targetId) throw new AppError("VALIDATION", 400, "Pilih tujuan yang berbeda");
   const { from, to } = await prisma.$transaction(async (tx) => {
     // Kunci kedua baris (urut id) supaya profil yang disimpan bersamaan tidak hilang dan gabung silang tidak bentrok.
-    await tx.$queryRaw`SELECT id FROM \`ProfileTag\` WHERE id IN (${id}, ${targetId}) ORDER BY id FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM \`profile_tags\` WHERE id IN (${id}, ${targetId}) ORDER BY id FOR UPDATE`;
     const [from, to] = [await tx.profileTag.findUnique({ where: { id } }), await tx.profileTag.findUnique({ where: { id: targetId } })];
     if (!from || !to) throw new AppError("NOT_FOUND", 404, "Bidang/skill tidak ditemukan");
     if (from.kind !== to.kind) throw new AppError("VALIDATION", 400, "Bidang dan skill tidak bisa digabung");

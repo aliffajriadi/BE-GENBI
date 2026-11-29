@@ -58,7 +58,7 @@ authRoutes.patch("/me", auth, validate(updateMeSchema), async (req, res) => {
   const { fields, skills, ...data } = req.body;
   const [fieldTags, skillTags] = [await ensureTags("FIELD", fields), await ensureTags("SKILL", skills)];
   const user = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM \`User\` WHERE id = ${req.user!.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM \`users\` WHERE id = ${req.user!.id} FOR UPDATE`;
     await setTags(tx, req.user!.id, "FIELD", fieldTags);
     await setTags(tx, req.user!.id, "SKILL", skillTags);
     return tx.user.update({ where: { id: req.user!.id }, data, omit: { passwordHash: true }, include: { tags: tagSelect } });
