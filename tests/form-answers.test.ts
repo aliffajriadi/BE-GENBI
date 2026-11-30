@@ -27,9 +27,16 @@ test("form: wajib, opsi di luar daftar, tipe salah ditolak", () => {
 
 test("form: tema diisi default, warna & gambar header divalidasi", async () => {
   const { formThemeSchema } = await import("../src/shared/index.js");
-  assert.deepEqual(formThemeSchema.parse({}), { style: "classic", accent: "#11418b", background: "#f1f5f9", font: "sans", radius: "rounded", showLogo: true });
+  assert.deepEqual(formThemeSchema.parse({}), { style: "classic", accent: "#11418b", background: "#f1f5f9", font: "sans", radius: "rounded", showLogo: true, pattern: "none" });
+  assert.equal(formThemeSchema.safeParse({ pattern: "kawung" }).success, true);
+  assert.equal(formThemeSchema.safeParse({ pattern: "url(x)" }).success, false);
   assert.equal(formThemeSchema.safeParse({ accent: "red" }).success, false);
   assert.equal(formThemeSchema.safeParse({ coverUrl: "javascript:alert(1)" }).success, false);
   assert.equal(formThemeSchema.safeParse({ coverUrl: "http://x.com/a.png" }).success, false);
   assert.equal(formThemeSchema.safeParse({ coverUrl: "/storage/public/2026/a.webp" }).success, true);
+});
+
+test("form: SECTION (pemisah halaman) dilewati meski ditandai wajib", () => {
+  const withSection = [{ id: "s1", type: "SECTION" as const, label: "Bagian 2", required: true }, { id: "n", type: "SHORT" as const, label: "Nama", required: true }];
+  assert.deepEqual(checkAnswers(withSection, { n: "Ani", s1: "x" }), { answers: { n: "Ani" } });
 });

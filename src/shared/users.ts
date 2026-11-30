@@ -97,6 +97,12 @@ export const changePasswordSchema = z.object({
   newPassword: z.string().min(8, "Password baru minimal 8 karakter"),
 });
 
+// Email login diubah sendiri oleh anggota; wajib password supaya sesi yang dicuri tidak bisa mengambil alih akun.
+export const changeEmailSchema = z.object({
+  email: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() || null : v), z.email("Format email tidak valid").max(191).nullable()),
+  currentPassword: z.string().min(1, "Isi password"),
+});
+
 export const updateDivisionSchema = z.object({
   name: z.string().min(2).optional(),
   description: z.string().nullish(),

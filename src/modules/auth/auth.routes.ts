@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../../lib/prisma.js";
 import bcrypt from "bcryptjs";
-import { changePasswordSchema, loginSchema, refreshSchema, updateMeSchema } from "../../shared/index.js";
+import { changeEmailSchema, changePasswordSchema, loginSchema, refreshSchema, updateMeSchema } from "../../shared/index.js";
 import { AppError } from "../../utils/app-error.js";
 import { audit } from "../audit/audit.service.js";
 import { auth } from "../../middlewares/auth.js";
@@ -47,7 +47,7 @@ authRoutes.get("/me", auth, async (req, res) => {
   });
 });
 
-// Anggota hanya boleh ubah data diri terbatas (PRD bagian 11); email, NIM, jabatan lewat Sekretaris.
+// Anggota hanya boleh ubah data diri terbatas (PRD bagian 11); NIM & jabatan lewat Sekretaris, email lewat /auth/change-email.
 authRoutes.patch("/me", auth, validate(updateMeSchema), async (req, res) => {
   // Foto profil & latar harus gambar publik yang diupload user ini sendiri, bukan URL sembarang.
   for (const field of ["avatarUrl", "coverUrl"] as const) {
@@ -64,6 +64,15 @@ authRoutes.patch("/me", auth, validate(updateMeSchema), async (req, res) => {
     return tx.user.update({ where: { id: req.user!.id }, data, omit: { passwordHash: true }, include: { tags: tagSelect } });
   });
   ok(res, withTags(user));
+});
+
+authRoutes.post("/auth/change-email", auth, validate(changeEmailSchema), async (req, res) => {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+  if (!(await bcrypt.compare(req.body.currentPassword, user.passwordHash))) throw new AppError("INVALID_CREDENTIALS", 400, "Password salah");
+  if (!req.body.email && !user.nim) throw new AppError("VALIDATION", 400, "Akun tanpa NIM wajib punya email untuk login");
+  const updated = await prisma.user.update({ where: { id: user.id }, data: { email: req.body.email }, select: { id: true, email: true } }); // email dobel → 409 "Email sudah terdaftar"
+  await audit(req, "user.email", "User", user.id, { email: user.email }, { email: updated.email });
+  ok(res, updated);
 });
 
 authRoutes.post("/auth/change-password", auth, validate(changePasswordSchema), async (req, res) => {

@@ -7,6 +7,7 @@ import { GLOBAL_ROLES } from "../../shared/index.js";
 let io: Server | null = null;
 export const setIo = (s: Server) => { io = s; };
 export const onlineSockets = () => io?.engine.clientsCount ?? 0;
+export const socketUserIds = async () => new Set((await io?.fetchSockets())?.map((s) => (s.data.user as AuthUser | undefined)?.id).filter((x): x is string => !!x));
 export const room = (channelId: string) => `ch:${channelId}`;
 export const broadcast = (channelId: string, event: string, payload: unknown) => io?.to(room(channelId)).emit(event, payload);
 export const emitToRoom = (name: string, event: string, payload: unknown) => io?.to(name).emit(event, payload);

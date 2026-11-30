@@ -7,6 +7,7 @@ type Answer = string | string[];
 export function checkAnswers(questions: FormQuestion[], input: Record<string, Answer>): { answers: Record<string, Answer> } | { error: string } {
   const out: Record<string, Answer> = {};
   for (const q of questions) {
+    if (q.type === "SECTION") continue;
     const raw = input[q.id];
     const empty = raw == null || (Array.isArray(raw) ? raw.length === 0 : raw.trim() === "");
     if (empty) {

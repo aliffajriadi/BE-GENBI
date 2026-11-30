@@ -9,7 +9,11 @@ type Minute = { t: number; count: number; bytesIn: number; bytesOut: number; err
 
 export const startedAt = Date.now();
 export const totals = { count: 0, bytesIn: 0, bytesOut: 0, errors: 0, status: {} as Record<string, number> };
-export const byUser = new Map<string, Row>();
+export const byUser = new Map<string, Row>(); // hanya hari ini (WIB); direset saat ganti hari
+export let userDay = "";
+// Aktivitas terakhir tiap user, untuk daftar "sedang online".
+export const lastSeen = new Map<string, { at: number; ip: string; agent: string }>();
+const wibDay = (t: number) => new Date(t + 7 * 3_600_000).toISOString().slice(0, 10);
 export const byIp = new Map<string, Row>();
 export const byRoute = new Map<string, Row>();
 export const minutes: Minute[] = []; // 60 menit terakhir
@@ -33,7 +37,7 @@ function minute(now: number) {
   return m;
 }
 
-export const record = (method: string, route: string, status: number, ip: string, userId: string | undefined, bytesIn: number, bytesOut: number, ms: number, now = Date.now()) => {
+export const record = (method: string, route: string, status: number, ip: string, userId: string | undefined, bytesIn: number, bytesOut: number, ms: number, now = Date.now(), agent = "") => {
   const err = status >= 500;
   totals.count++; totals.bytesIn += bytesIn; totals.bytesOut += bytesOut; if (err) totals.errors++;
   const s = `${Math.floor(status / 100)}xx`;
@@ -42,15 +46,24 @@ export const record = (method: string, route: string, status: number, ip: string
   m.count++; m.bytesIn += bytesIn; m.bytesOut += bytesOut; if (err) m.errors++;
   bump(byIp, normIp(ip), bytesOut, ms, err);
   bump(byRoute, `${method} ${route}`, bytesOut, ms, err);
-  if (userId) bump(byUser, userId, bytesOut, ms, err);
+  if (!userId) return;
+  const day = wibDay(now);
+  if (day !== userDay) { byUser.clear(); userDay = day; }
+  bump(byUser, userId, bytesOut, ms, err);
+  if (lastSeen.size >= MAX_KEYS) for (const [k, v] of lastSeen) if (now - v.at > ONLINE_MS) lastSeen.delete(k);
+  lastSeen.set(userId, { at: now, ip: normIp(ip), agent });
 };
+
+export const ONLINE_MS = 5 * 60_000; // dianggap online bila ada request dalam 5 menit terakhir
+// Aplikasi Flutter mengirim User-Agent "Dart/…"; selain itu dari browser.
+const clientOf = (ua?: string) => (!ua ? "" : ua.startsWith("Dart/") ? "Aplikasi" : /Mobile|Android|iPhone/.test(ua) ? "Web (HP)" : "Web");
 
 export const trackRequests: RequestHandler = (req, res, next) => {
   const start = performance.now();
   res.on("finish", () => {
     // Pola route ("/users/:id"), bukan URL mentah, supaya ID tidak memecah statistik.
     const route = req.route ? `${req.baseUrl}${req.route.path}` : req.path.startsWith("/storage/") ? "/storage/*" : "(tidak dikenal)";
-    record(req.method, route, res.statusCode, req.ip ?? "?", req.user?.id, Number(req.headers["content-length"] ?? 0), Number(res.getHeader("content-length") ?? 0), performance.now() - start);
+    record(req.method, route, res.statusCode, req.ip ?? "?", req.user?.id, Number(req.headers["content-length"] ?? 0), Number(res.getHeader("content-length") ?? 0), performance.now() - start, Date.now(), clientOf(req.headers["user-agent"]));
   });
   next();
 };

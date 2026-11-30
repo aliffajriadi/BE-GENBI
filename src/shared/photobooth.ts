@@ -10,6 +10,8 @@ const box = {
   w: num.min(4).max(MAX_SIDE * 2),
   h: num.min(4).max(MAX_SIDE * 2),
   rotation: num.min(-360).max(360).default(0),
+  opacity: num.min(0).max(1).default(1),
+  locked: z.boolean().default(false), // dikunci di editor (tidak bisa digeser), tidak berpengaruh ke hasil
 };
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Warna harus format #RRGGBB");
 // Hanya gambar hasil POST /uploads publik: kanvas tidak "tercemar" CORS dan tidak memuat URL luar (pelacak).
@@ -20,6 +22,17 @@ export const PHOTOBOOTH_FONTS = ["Inter", "Newsreader", "Arial", "Georgia", "Cou
 export const photoboothElementSchema = z.discriminatedUnion("type", [
   z.object({ ...box, type: z.literal("photo"), radius: num.min(0).max(1000).default(0) }),
   z.object({ ...box, type: z.literal("image"), url: uploaded }),
+  // Bentuk bawaan: kotak, lingkaran/elips, garis. fill/stroke null = tanpa isi/garis.
+  z.object({
+    ...box,
+    type: z.literal("shape"),
+    shape: z.enum(["rect", "ellipse", "line"]),
+    fill: color.nullable().default(null),
+    stroke: color.nullable().default(null),
+    strokeWidth: num.min(0).max(200).default(0),
+    radius: num.min(0).max(1000).default(0),
+    dash: z.boolean().default(false),
+  }),
   z.object({
     ...box,
     type: z.literal("text"),

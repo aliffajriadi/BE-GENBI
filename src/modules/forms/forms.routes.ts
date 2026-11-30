@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { prisma, type Prisma } from "../../lib/prisma.js";
-import { auth, requirePermission, type AuthUser } from "../../middlewares/auth.js";
+import { auth, type AuthUser } from "../../middlewares/auth.js";
 import { formLimiter } from "../../middlewares/rate-limit.js";
 import { validate } from "../../middlewares/validate.js";
 import { formSchema, formSubmitSchema, updateFormSchema, type FormQuestion } from "../../shared/index.js";
@@ -13,7 +13,6 @@ import { checkAnswers } from "./answers.js";
 // Kelola & lihat respons: pembuat form atau admin.manage. Isi: lewat /f/<slug> (publik atau wajib login).
 export const formsRoutes = Router();
 
-const canCreate = requirePermission("event.create", "admin.manage");
 const canManage = (u: AuthUser, createdById: string) => createdById === u.id || u.permissions.has("admin.manage");
 const taken = (e: unknown) => (e as { code?: string }).code === "P2002";
 // Login opsional: form publik bisa diisi tanpa token, form anggota butuh token.
@@ -29,7 +28,7 @@ async function managed(u: AuthUser, id: string) {
 
 // ───── Kelola ─────
 
-formsRoutes.get("/forms", auth, canCreate, async (req, res) => {
+formsRoutes.get("/forms", auth, async (req, res) => {
   const u = req.user!;
   const rows = await prisma.form.findMany({
     where: u.permissions.has("admin.manage") ? {} : { createdById: u.id },
@@ -39,7 +38,8 @@ formsRoutes.get("/forms", auth, canCreate, async (req, res) => {
   ok(res, rows);
 });
 
-formsRoutes.post("/forms", auth, canCreate, validate(formSchema), async (req, res) => {
+// Semua anggota boleh membuat form; masing-masing hanya melihat & mengelola form miliknya (admin: semua).
+formsRoutes.post("/forms", auth, validate(formSchema), async (req, res) => {
   try {
     const f = await prisma.form.create({ data: { ...req.body, createdById: req.user!.id } });
     await audit(req, "form.create", "Form", f.id, null, { slug: f.slug, title: f.title });

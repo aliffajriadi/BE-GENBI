@@ -9,8 +9,8 @@ import { AppError } from "../../utils/app-error.js";
 import { audit } from "../audit/audit.service.js";
 import { z } from "zod";
 import { BLOCK_SLUG, blocklist, normIp, setBlocklist, type Blocked } from "./blocklist.js";
-import { onlineSockets } from "../chat/chat.service.js";
-import { byIp, byRoute, byUser, minutes, startedAt, top, totals } from "./stats.js";
+import { onlineSockets, socketUserIds } from "../chat/chat.service.js";
+import { byIp, byRoute, byUser, lastSeen, minutes, ONLINE_MS, startedAt, top, totals, userDay } from "./stats.js";
 
 export const systemRoutes = Router();
 
@@ -26,14 +26,45 @@ async function cpuPercent() {
   return Math.round((1 - (b.idle - a.idle) / (b.total - a.total || 1)) * 100);
 }
 
+// Ukuran file upload di folder storage, dihitung dari disk (bukan tabel uploads) supaya sesuai kenyataan.
+// Hasil disimpan 60 detik: halaman monitor refresh tiap 5 detik, menelusuri ribuan file sesering itu boros.
+const KIND: Record<string, string> = { jpg: "Gambar", jpeg: "Gambar", png: "Gambar", webp: "Gambar", gif: "Gambar", mp4: "Video", mov: "Video", webm: "Video", pdf: "Dokumen", doc: "Dokumen", docx: "Dokumen", xls: "Dokumen", xlsx: "Dokumen", ppt: "Dokumen", pptx: "Dokumen" };
+let usage: { at: number; data: Promise<{ total: number; files: number; kinds: { kind: string; size: number; files: number }[] }> } | null = null;
+async function storageUsage() {
+  const kinds = new Map<string, { size: number; files: number }>();
+  const entries = await fs.readdir(STORAGE, { recursive: true, withFileTypes: true }).catch(() => []);
+  for (const e of entries) {
+    if (!e.isFile()) continue;
+    const { size } = await fs.stat(`${e.parentPath}/${e.name}`).catch(() => ({ size: 0 }));
+    const k = KIND[e.name.split(".").pop()?.toLowerCase() ?? ""] ?? "Lainnya";
+    const cur = kinds.get(k) ?? { size: 0, files: 0 };
+    kinds.set(k, { size: cur.size + size, files: cur.files + 1 });
+  }
+  const list = [...kinds].map(([kind, v]) => ({ kind, ...v })).sort((a, b) => b.size - a.size);
+  return { total: list.reduce((s, x) => s + x.size, 0), files: list.reduce((s, x) => s + x.files, 0), kinds: list };
+}
+
 systemRoutes.get("/system/monitor", ...admin, async (_req, res) => {
-  const [cpu, disk, db] = await Promise.all([
+  if (!usage || Date.now() - usage.at > 60_000) usage = { at: Date.now(), data: storageUsage() };
+  const [cpu, disk, db, files] = await Promise.all([
     cpuPercent(),
     fs.statfs(STORAGE).catch(() => fs.statfs(".")),
     prisma.$queryRaw<{ size: bigint | number | null }[]>`SELECT SUM(data_length + index_length) AS size FROM information_schema.tables WHERE table_schema = DATABASE()`.catch(() => [{ size: null }]),
+    usage.data,
   ]);
-  const topUsers = top(byUser);
-  const names = await prisma.user.findMany({ where: { id: { in: topUsers.map((u) => u.key) } }, select: { id: true, name: true, email: true, nim: true } });
+  const topUsers = top(byUser, 20);
+  // Online = ada request dalam 5 menit terakhir atau sedang tersambung realtime (chat/planning).
+  const sockets = await socketUserIds().catch(() => new Set<string>());
+  const now = Date.now();
+  const onlineIds = new Set([...sockets, ...[...lastSeen].filter(([, v]) => now - v.at < ONLINE_MS).map(([k]) => k)]);
+  const names = await prisma.user.findMany({
+    where: { id: { in: [...new Set([...topUsers.map((u) => u.key), ...onlineIds])] } },
+    select: { id: true, name: true, email: true, nim: true, memberships: { where: { period: { isActive: true } }, select: { role: { select: { name: true } }, division: { select: { name: true } } }, take: 1 } },
+  });
+  const person = (id: string) => {
+    const n = names.find((x) => x.id === id);
+    return n ? { name: n.name, email: n.email, nim: n.nim, role: n.memberships[0]?.role.name ?? null, division: n.memberships[0]?.division?.name ?? null } : null;
+  };
   const mem = process.memoryUsage();
 
   ok(res, {
@@ -41,11 +72,14 @@ systemRoutes.get("/system/monitor", ...admin, async (_req, res) => {
     cpu,
     memory: { total: os.totalmem(), free: os.freemem(), processRss: mem.rss, heapUsed: mem.heapUsed, heapTotal: mem.heapTotal },
     disk: { total: disk.blocks * disk.bsize, free: disk.bavail * disk.bsize },
+    files,
     dbSize: db[0]?.size == null ? null : Number(db[0].size),
     process: { uptime: (Date.now() - startedAt) / 1000, pid: process.pid },
     online: onlineSockets(),
     traffic: { ...totals, minutes },
-    topUsers: topUsers.map((u) => ({ ...u, user: names.find((n) => n.id === u.key) ?? null })),
+    userDay,
+    topUsers: topUsers.map((u) => ({ ...u, user: person(u.key) })),
+    onlineUsers: [...onlineIds].map((id) => ({ id, user: person(id), lastSeen: lastSeen.get(id) ?? null, realtime: sockets.has(id) })).sort((a, b) => (b.lastSeen?.at ?? 0) - (a.lastSeen?.at ?? 0)),
     topIps: top(byIp),
     topRoutes: top(byRoute, 15),
   });

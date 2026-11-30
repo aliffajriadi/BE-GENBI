@@ -2,7 +2,8 @@ import { z } from "zod";
 import { slugField } from "./links.js";
 
 // ───────────── Form (/f/<slug>) ─────────────
-export const FORM_QUESTION_TYPES = ["SHORT", "PARAGRAPH", "CHOICE", "CHECKBOX", "DROPDOWN", "DATE", "NUMBER"] as const;
+// SECTION = pemisah halaman (judul + keterangan bagian), bukan pertanyaan: tidak punya jawaban.
+export const FORM_QUESTION_TYPES = ["SHORT", "PARAGRAPH", "CHOICE", "CHECKBOX", "DROPDOWN", "DATE", "NUMBER", "SECTION"] as const;
 export type FormQuestionType = (typeof FORM_QUESTION_TYPES)[number];
 export const OPTION_TYPES: FormQuestionType[] = ["CHOICE", "CHECKBOX", "DROPDOWN"];
 export const formQuestion = z
@@ -27,6 +28,8 @@ export const formThemeSchema = z.object({
   // Gambar header: hasil upload publik (/storage/…) atau https. Dirender sebagai <img>, bukan CSS.
   coverUrl: z.string().max(500).regex(/^(\/storage\/[\w./-]+|https:\/\/\S+)$/, "Gambar header tidak valid").nullish(),
   showLogo: z.boolean().default(true),
+  // Motif latar (SVG berulang, warna mengikuti aksen).
+  pattern: z.enum(["none", "dots", "grid", "diagonal", "waves", "zigzag", "plus", "kawung", "confetti"]).default("none"),
 });
 const formFields = {
   slug: slugField,

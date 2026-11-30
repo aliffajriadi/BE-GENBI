@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byRoute, byUser, minutes, record, top, totals } from "../src/modules/system/stats.js";
+import { byRoute, byUser, lastSeen, minutes, record, top, totals, userDay } from "../src/modules/system/stats.js";
 
 test("record menghitung total, per user/route, dan per menit", () => {
   const t0 = 1_700_000_000_000;
@@ -16,6 +16,17 @@ test("record menghitung total, per user/route, dan per menit", () => {
   assert.equal(byUser.size, 1);
   const [first] = top(byRoute);
   assert.deepEqual([first!.key, first!.count, first!.avgMs, first!.errors], ["GET /api/v1/users", 2, 20, 1]);
+});
+
+test("statistik user direset tiap ganti hari (WIB) & lastSeen tercatat", () => {
+  const night = Date.UTC(2026, 10, 30, 16, 59); // 23:59 WIB
+  record("GET", "/x", 200, "::ffff:3.3.3.3", "u2", 0, 1, 1, night, "Web");
+  assert.equal(byUser.get("u2")!.count, 1);
+  record("GET", "/x", 200, "3.3.3.3", "u2", 0, 1, 1, night + 2 * 60_000, "Aplikasi"); // 00:01 WIB
+  assert.equal(userDay, "2026-12-01");
+  assert.equal(byUser.get("u2")!.count, 1);
+  assert.equal(byUser.has("u1"), false);
+  assert.deepEqual(lastSeen.get("u2"), { at: night + 2 * 60_000, ip: "3.3.3.3", agent: "Aplikasi" });
 });
 
 test("normIp menyamakan IPv4 yang dibungkus IPv6", async () => {
