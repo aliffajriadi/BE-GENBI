@@ -7,8 +7,8 @@ import { AppError } from "../../utils/app-error.js";
 import { paging } from "../../utils/paging.js";
 import { ok } from "../../utils/response.js";
 import { audit } from "../audit/audit.service.js";
-import { assertTreasury } from "./treasury.js";
-import { id, kasOf, OPEN_BILL, ownUpload } from "./helpers.js";
+import { assertReadable, assertTreasury } from "./treasury.js";
+import { anonDesc, id, kasOf, OPEN_BILL, ownUpload } from "./helpers.js";
 import { buildReport, reportRange } from "./report.js";
 import { reportWorkbook } from "./report-excel.js";
 import { simpleWorkbook } from "./report-simple.js";
@@ -32,7 +32,7 @@ cashRoutes.get("/cash-transactions", auth, async (req, res) => {
 // Buku kas satu periode: saldo awal & tiap transaksi dengan saldo berjalan (terbaru dulu). Penyaringan dilakukan di browser.
 cashRoutes.get("/cash-book", auth, async (req, res) => {
   const t = kasOf(req.query);
-  assertTreasury(req.user!, t, "read");
+  const pub = assertReadable(req.user!, t);
   const { from, to } = reportRange(req.query);
   const kas = { deletedAt: null, treasuryDivisionId: t };
   const [before, all, cats] = await Promise.all([
@@ -43,7 +43,7 @@ cashRoutes.get("/cash-book", auth, async (req, res) => {
   const sum = (type: "IN" | "OUT") => before.find((r) => r.type === type)?._sum.amount ?? 0;
   const opening = sum("IN") - sum("OUT");
   let bal = opening;
-  const rows = all.map((c) => ({ ...c, balance: (bal += c.type === "IN" ? c.amount : -c.amount) }));
+  const rows = all.map((c) => ({ ...c, description: pub ? anonDesc(c) : c.description, balance: (bal += c.type === "IN" ? c.amount : -c.amount) }));
   ok(res, { opening, closing: bal, rows: rows.reverse(), categories: cats.map((c) => c.category).sort() });
 });
 
@@ -80,7 +80,7 @@ cashRoutes.delete("/cash-transactions/:id", auth, async (req, res) => {
 
 cashRoutes.get("/finance/summary", auth, async (req, res) => {
   const t = kasOf(req.query);
-  assertTreasury(req.user!, t, "read");
+  const pub = assertReadable(req.user!, t);
   const cashT = { deletedAt: null, treasuryDivisionId: t };
   const billT = { plan: { treasuryDivisionId: t } };
   const now = new Date();
@@ -93,7 +93,7 @@ cashRoutes.get("/finance/summary", auth, async (req, res) => {
     prisma.duesBill.aggregate({ where: { ...billT, status: "OVERDUE" }, _count: true, _sum: { amount: true, fine: true } }),
     prisma.duesBill.aggregate({ where: { ...billT, status: { in: [...OPEN_BILL] } }, _count: true, _sum: { amount: true, fine: true } }),
     prisma.cashTransaction.findMany({ where: { ...cashT, date: { gte: sixAgo } }, select: { type: true, amount: true, date: true, category: true } }),
-    prisma.cashTransaction.findMany({ where: cashT, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 5, select: { id: true, type: true, amount: true, date: true, category: true, description: true } }),
+    prisma.cashTransaction.findMany({ where: cashT, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 5, select: { id: true, type: true, amount: true, date: true, category: true, description: true, refType: true } }),
   ]);
   const sum = (rows: typeof sums, t: "IN" | "OUT") => rows.find((r) => r.type === t)?._sum.amount ?? 0;
   const balance = sum(sums, "IN") - sum(sums, "OUT");
@@ -122,7 +122,7 @@ cashRoutes.get("/finance/summary", auth, async (req, res) => {
     outstandingCount: unpaid._count,
     months,
     topSpend: [...spend].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount).slice(0, 5),
-    latest,
+    latest: latest.map((c) => ({ ...c, description: pub ? anonDesc(c) : c.description })),
   });
 });
 
@@ -156,18 +156,18 @@ cashRoutes.get("/finance/divisions-overview", auth, async (req, res) => {
 
 cashRoutes.get("/finance/report", auth, async (req, res) => {
   const t = kasOf(req.query);
-  assertTreasury(req.user!, t, "read");
+  const pub = assertReadable(req.user!, t);
   const { from, to } = reportRange(req.query);
-  ok(res, await buildReport(t, from, to));
+  ok(res, await buildReport(t, from, to, pub));
 });
 
 cashRoutes.get("/finance/report/export", auth, async (req, res) => {
   const t = kasOf(req.query);
-  assertTreasury(req.user!, t, "read");
+  const pub = assertReadable(req.user!, t);
   const { from, to } = reportRange(req.query);
-  const report = await buildReport(t, from, to);
+  const report = await buildReport(t, from, to, pub);
   const simple = req.query.format === "simple";
-  const wb = simple ? await simpleWorkbook(t, from, to, report.opening) : await reportWorkbook(report);
+  const wb = simple ? await simpleWorkbook(t, from, to, report.opening, pub) : await reportWorkbook(report);
   const day = (d: Date) => new Date(d.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="laporan-keuangan${simple ? "-sederhana" : ""}-${day(from)}_${day(to)}.xlsx"`);

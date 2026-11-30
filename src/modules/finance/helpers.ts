@@ -18,3 +18,9 @@ export async function ownUpload(uploadId: string, userId: string) {
 export const OPEN_BILL = ["UNPAID", "REJECTED", "OVERDUE"] as const;
 export const billInclude = { plan: { select: { name: true, frequency: true, treasuryDivisionId: true } } } as const;
 export const withLabel = <T extends { periodLabel: string }>(b: T) => ({ ...b, periodName: BILL_LABEL(b.periodLabel) });
+
+// Tampilan publik: buang nama pembayar dari uraian transaksi pembayaran ("Budi: Kas Januari" → "Kas Januari").
+export function anonDesc(c: { refType: string | null; description: string | null }) {
+  const i = c.refType === "Payment" && c.description ? c.description.indexOf(": ") : -1;
+  return i < 0 ? c.description : c.description!.slice(i + 2);
+}

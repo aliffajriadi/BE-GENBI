@@ -114,15 +114,15 @@ function ledgerSheet(wb: ExcelJS.Workbook, r: Report) {
   pageSetup(ws, true, 5);
 }
 
-function billsSheet(wb: ExcelJS.Workbook, r: Report) {
-  const cols = r.bills.columns;
+function billsSheet(wb: ExcelJS.Workbook, r: Report, bills: NonNullable<Report["bills"]>) {
+  const cols = bills.columns;
   const ws = wb.addWorksheet("Rekap Tagihan", { views: [{ state: "frozen", ySplit: 5, xSplit: 2, showGridLines: false }] });
   ws.columns = [{ width: 5 }, { width: 28 }, ...cols.map(() => ({ width: 14 })), { width: 15 }, { width: 17 }];
   const width = cols.length + 4;
   kop(ws, r, "Rekap Tagihan Anggota", width);
   header(ws, ["No", "Nama anggota", ...cols.map((c) => c.label), "Denda", "Tunggakan"]).height = 34;
   const COLOR: Record<string, string> = { Lunas: "FF15803D", Menunggu: "FFB45309", Belum: "FF64748B", Menunggak: "FFB91C1C" };
-  r.bills.members.forEach((m, i) => {
+  bills.members.forEach((m, i) => {
     const row = ws.addRow([i + 1, m.name, ...cols.map((c) => m.cells[c.key] ?? "–"), m.fine || null, m.owed || null]);
     row.eachCell({ includeEmpty: true }, (c, n) => {
       c.border = box;
@@ -131,10 +131,10 @@ function billsSheet(wb: ExcelJS.Workbook, r: Report) {
     row.getCell(cols.length + 3).numFmt = row.getCell(cols.length + 4).numFmt = RP;
     row.getCell(1).alignment = { horizontal: "center" };
   });
-  const total = ws.addRow(["", "JUMLAH", ...cols.map((c) => `${r.bills.members.filter((m) => m.cells[c.key] === "Lunas").length}/${r.bills.members.filter((m) => m.cells[c.key]).length} lunas`), r.bills.members.reduce((s, m) => s + m.fine, 0), r.bills.members.reduce((s, m) => s + m.owed, 0)]);
+  const total = ws.addRow(["", "JUMLAH", ...cols.map((c) => `${bills.members.filter((m) => m.cells[c.key] === "Lunas").length}/${bills.members.filter((m) => m.cells[c.key]).length} lunas`), bills.members.reduce((s, m) => s + m.fine, 0), bills.members.reduce((s, m) => s + m.owed, 0)]);
   total.eachCell({ includeEmpty: true }, (c) => { c.font = { bold: true }; c.border = { ...box, bottom: { style: "double" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: LIGHT } }; c.alignment = { horizontal: "center" }; });
   total.getCell(cols.length + 3).numFmt = total.getCell(cols.length + 4).numFmt = RP;
-  if (!r.bills.members.length) ws.addRow(["", "Tidak ada tagihan yang jatuh tempo di periode ini."]);
+  if (!bills.members.length) ws.addRow(["", "Tidak ada tagihan yang jatuh tempo di periode ini."]);
   pageSetup(ws, true, 5);
 }
 
@@ -144,6 +144,6 @@ export async function reportWorkbook(r: Report) {
   wb.created = r.printedAt;
   summarySheet(wb, r);
   ledgerSheet(wb, r);
-  billsSheet(wb, r);
+  if (r.bills) billsSheet(wb, r, r.bills);
   return wb;
 }

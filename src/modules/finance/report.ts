@@ -2,6 +2,7 @@ import { prisma } from "../../lib/prisma.js";
 import type { RoleKey } from "../../shared/index.js";
 import { BILL_LABEL } from "./billing.js";
 import { billTotal } from "./finance.service.js";
+import { anonDesc } from "./helpers.js";
 import type { Treasury } from "./treasury.js";
 
 // Data laporan keuangan (dipakai halaman PDF & file Excel): buku kas umum, ringkasan per kategori, rekap tagihan.
@@ -10,13 +11,14 @@ export type Report = Awaited<ReturnType<typeof buildReport>>;
 
 const PAID_MARK = { PAID: "Lunas", PENDING: "Menunggu", UNPAID: "Belum", REJECTED: "Belum", OVERDUE: "Menunggak" } as const;
 
-export async function buildReport(t: Treasury, from: Date, to: Date) {
+// pub = tampilan transparansi anggota: tanpa nama pembayar & tanpa rekap tagihan per orang.
+export async function buildReport(t: Treasury, from: Date, to: Date, pub = false) {
   const kas = { deletedAt: null, treasuryDivisionId: t };
   const [division, before, cash, bills] = await Promise.all([
     t ? prisma.division.findUnique({ where: { id: t }, select: { name: true } }) : null,
     prisma.cashTransaction.groupBy({ by: ["type"], where: { ...kas, date: { lt: from } }, _sum: { amount: true } }),
     prisma.cashTransaction.findMany({ where: { ...kas, date: { gte: from, lte: to } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
-    prisma.duesBill.findMany({
+    pub ? [] : prisma.duesBill.findMany({
       where: { plan: { treasuryDivisionId: t, deletedAt: null }, dueDate: { gte: from, lte: to } },
       include: { user: { select: { name: true } }, plan: { select: { name: true } } },
       orderBy: [{ user: { name: "asc" } }, { dueDate: "asc" }],
@@ -31,7 +33,7 @@ export async function buildReport(t: Treasury, from: Date, to: Date) {
   const rows: ReportRow[] = cash.map((c) => {
     balance += c.type === "IN" ? c.amount : -c.amount;
     const n = ++seq[c.type];
-    return { no: `${c.type === "IN" ? "BKM" : "BKK"}-${String(n).padStart(3, "0")}`, date: c.date, description: c.description ?? c.category, category: c.category, in: c.type === "IN" ? c.amount : 0, out: c.type === "OUT" ? c.amount : 0, balance };
+    return { no: `${c.type === "IN" ? "BKM" : "BKK"}-${String(n).padStart(3, "0")}`, date: c.date, description: (pub ? anonDesc(c) : c.description) ?? c.category, category: c.category, in: c.type === "IN" ? c.amount : 0, out: c.type === "OUT" ? c.amount : 0, balance };
   });
   const byCategory = (type: "IN" | "OUT") => {
     const m = new Map<string, number>();
@@ -65,7 +67,7 @@ export async function buildReport(t: Treasury, from: Date, to: Date) {
     inByCategory: byCategory("IN"),
     outByCategory: byCategory("OUT"),
     rows,
-    bills: { columns: columns.map(({ key, label }) => ({ key, label })), members: [...members.values()] },
+    bills: pub ? null : { columns: columns.map(({ key, label }) => ({ key, label })), members: [...members.values()] },
     signers: await signers(t, division?.name),
   };
 }

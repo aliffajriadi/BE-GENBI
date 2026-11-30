@@ -21,6 +21,15 @@ export function assertTreasury(u: AuthUser, t: Treasury, mode: "read" | "manage"
   }
 }
 
+// Transparansi: anggota tanpa akses keuangan tetap boleh melihat kas organisasi, tanpa data tagihan per orang.
+// Mengembalikan true bila tampilan publik (data pribadi harus disaring pemanggil).
+export function assertReadable(u: AuthUser, t: Treasury): boolean {
+  if (canReadTreasury(u, t)) return false;
+  if (t === null) return true;
+  assertTreasury(u, t, "read");
+  return false;
+}
+
 // Penerima notifikasi bukti bayar baru.
 export async function treasuryManagers(t: Treasury): Promise<string[]> {
   if (t === null) return usersWithPermission("finance.manage");

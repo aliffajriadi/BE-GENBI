@@ -62,7 +62,8 @@ uploadsRoutes.get("/files/:id", auth, async (req, res) => {
     (await prisma.bankAccount.count({ where: { qrisImageUrl: `/files/${u.id}` } })) > 0 ||
     // Bukti bayar & nota: siapa pun yang boleh membaca kas pemiliknya (organisasi atau divisi).
     (await prisma.payment.findMany({ where: { proofUrl: `/files/${u.id}` }, select: { treasuryDivisionId: true } })).some((x) => canReadTreasury(me, x.treasuryDivisionId)) ||
-    (await prisma.cashTransaction.findMany({ where: { attachmentUrl: `/files/${u.id}` }, select: { treasuryDivisionId: true } })).some((x) => canReadTreasury(me, x.treasuryDivisionId)) ||
+    // Nota kas organisasi terbuka untuk semua anggota (transparansi); nota kas divisi hanya untuk yang boleh membaca kas itu.
+    (await prisma.cashTransaction.findMany({ where: { attachmentUrl: `/files/${u.id}` }, select: { treasuryDivisionId: true } })).some((x) => x.treasuryDivisionId === null || canReadTreasury(me, x.treasuryDivisionId)) ||
     (me.permissions.has("leave.decide") && (await prisma.leaveRequest.count({ where: { OR: [{ attachmentUrl: `/files/${u.id}` }, { videoUrl: `/files/${u.id}` }] } })) > 0) ||
     (await canSeeAdminFile(me, u.id));
   if (!allowed) throw new AppError("FORBIDDEN", 403, "Tidak punya akses ke file ini");
