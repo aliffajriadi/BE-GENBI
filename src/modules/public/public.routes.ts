@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../../lib/prisma.js";
 import { auth, requirePermission } from "../../middlewares/auth.js";
 import { validate } from "../../middlewares/validate.js";
-import { appVersionSchema, contactsSchema, loginPageSchema, maintenanceSchema, photoboothPageSchema, siteSchema, type AppVersion, type Contacts, type LoginPage, type Maintenance, type PhotoboothPage, type SiteContent } from "../../shared/index.js";
+import { aboutSchema, appVersionSchema, contactsSchema, loginPageSchema, maintenanceSchema, photoboothPageSchema, siteSchema, type About, type AppVersion, type Contacts, type LoginPage, type Maintenance, type PhotoboothPage, type SiteContent } from "../../shared/index.js";
 import { AppError } from "../../utils/app-error.js";
 import { ok } from "../../utils/response.js";
 import { audit } from "../audit/audit.service.js";
@@ -71,7 +71,7 @@ publicRoutes.patch("/site", auth, requirePermission("article.publish"), validate
 async function assertPublicImage(url: string | null) {
   if (!url) return;
   const up = await prisma.upload.findUnique({ where: { key: url.replace(/^\/storage\//, "") } });
-  if (!up || up.isPrivate || !up.mime.startsWith("image/")) throw new AppError("VALIDATION", 400, "Foto latar harus gambar yang diupload lewat panel");
+  if (!up || up.isPrivate || !up.mime.startsWith("image/")) throw new AppError("VALIDATION", 400, "Foto harus gambar yang diupload lewat panel");
 }
 
 // ───── Foto halaman login ─────
@@ -115,6 +115,23 @@ publicRoutes.put("/photobooth-page", auth, requirePermission("settings.manage"),
 });
 
 // ───── Kontak organisasi (footer) ─────
+const ABOUT_SLUG = "tentang";
+const DEFAULT_ABOUT: About = { title: "Tentang GenBI", intro: "", image: null, imageAlt: "", body: "" };
+
+publicRoutes.get("/public/about", async (_req, res) => {
+  const page = await prisma.page.findUnique({ where: { slug: ABOUT_SLUG } });
+  ok(res, { ...DEFAULT_ABOUT, ...((page?.contentJson as Partial<About> | null) ?? {}) });
+});
+
+publicRoutes.put("/about", auth, requirePermission("article.publish"), validate(aboutSchema), async (req, res) => {
+  const body = req.body as About;
+  await assertPublicImage(body.image);
+  const before = await prisma.page.findUnique({ where: { slug: ABOUT_SLUG } });
+  await prisma.page.upsert({ where: { slug: ABOUT_SLUG }, update: { title: body.title, contentJson: body }, create: { slug: ABOUT_SLUG, title: body.title, contentJson: body } });
+  await audit(req, "about.update", "Page", ABOUT_SLUG, before?.contentJson ?? null, body);
+  ok(res, body);
+});
+
 const CONTACTS_SLUG = "kontak";
 const DEFAULT_CONTACTS: Contacts = { email: "", whatsapp: "", instagram: "", youtube: "", tiktok: "", linkedin: "", address: "" };
 

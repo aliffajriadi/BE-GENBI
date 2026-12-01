@@ -32,6 +32,16 @@ export const contactsSchema = z.object({
 });
 export type Contacts = z.infer<typeof contactsSchema>;
 
+// Halaman Tentang (/tentang), diatur pemegang article.publish. Isi berupa Markdown (dirender tanpa HTML mentah).
+export const aboutSchema = z.object({
+  title: z.string().trim().min(3, "Judul minimal 3 karakter").max(120),
+  intro: z.string().trim().max(300),
+  image: z.string().max(300).nullable(), // URL dari POST /uploads (public=true); null = tanpa foto
+  imageAlt: z.string().trim().max(200),
+  body: z.string().max(20000, "Isi maksimal 20.000 karakter"),
+});
+export type About = z.infer<typeof aboutSchema>;
+
 // Versi aplikasi mobile: di bawah minVersion = wajib update (app diblokir); di bawah latestVersion = disarankan.
 const semver = z.string().regex(/^\d+\.\d+\.\d+$/, "Format versi: 1.2.3");
 export const appVersionSchema = z
